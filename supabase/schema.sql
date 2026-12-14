@@ -38,6 +38,25 @@ create index pm_jobs_site_id_idx on public.pm_jobs(site_id);
 create index pm_jobs_visit_date_idx on public.pm_jobs(visit_date);
 create index pm_jobs_status_idx on public.pm_jobs(status);
 
+create table public.pm_schedule_requests (
+  id text primary key,
+  site_id text not null references public.sites(id) on delete cascade,
+  requested_by text not null,
+  site_owner text not null,
+  visit_date date not null,
+  visit_end_date date not null,
+  visit_time time not null,
+  followers jsonb not null default '[]'::jsonb,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index pm_schedule_requests_site_id_idx on public.pm_schedule_requests(site_id);
+create index pm_schedule_requests_site_owner_idx on public.pm_schedule_requests(site_owner);
+create index pm_schedule_requests_status_idx on public.pm_schedule_requests(status);
+create index pm_schedule_requests_visit_date_idx on public.pm_schedule_requests(visit_date);
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -58,8 +77,14 @@ before update on public.pm_jobs
 for each row
 execute function public.set_updated_at();
 
+create trigger pm_schedule_requests_set_updated_at
+before update on public.pm_schedule_requests
+for each row
+execute function public.set_updated_at();
+
 alter table public.sites enable row level security;
 alter table public.pm_jobs enable row level security;
+alter table public.pm_schedule_requests enable row level security;
 
 create policy "Allow authenticated read sites"
 on public.sites
@@ -82,6 +107,19 @@ with check (true);
 
 create policy "Allow authenticated writes pm jobs"
 on public.pm_jobs
+for all
+to authenticated
+using (true)
+with check (true);
+
+create policy "Allow authenticated read pm schedule requests"
+on public.pm_schedule_requests
+for select
+to authenticated
+using (true);
+
+create policy "Allow authenticated writes pm schedule requests"
+on public.pm_schedule_requests
 for all
 to authenticated
 using (true)

@@ -1423,6 +1423,16 @@
   padding-bottom: 74px;
 }
 
+.pmWorkPage .historyEditLockedNote {
+  margin: 0;
+  max-width: min(100%, 280px);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+  line-height: 1.45;
+}
+
 .pmWorkPage .followerReadOnlyBanner {
   margin: 0;
   border: 1px solid rgba(59, 130, 246, 0.35);
@@ -6293,6 +6303,7 @@
 }
 
 .schedulePage .dayCell {
+  position: relative;
   border-top: 0;
   border-left: 0;
   color: var(--text);
@@ -6373,6 +6384,82 @@
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.schedulePage .scheduleManageHint,
+.schedulePage .schedulePendingHint {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.schedulePage .scheduleApprovalList {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.schedulePage .scheduleApprovalCard {
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warning) 12%, var(--panel));
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.schedulePage .scheduleApprovalCard strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.schedulePage .scheduleApprovalCard p {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedulePage .scheduleApprovalCard span {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.schedulePage .scheduleApprovalActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.schedulePage .scheduleApprovalHint {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border));
+  background: color-mix(in srgb, var(--info) 10%, var(--panel));
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.schedulePage .dayCell.pendingApprovalDay::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 25%, transparent);
 }
 
 .schedulePage .addPlanButton:disabled {
@@ -7288,6 +7375,14 @@
 /* Sites */
 .sitesPage {
   padding-bottom: 12px;
+}
+
+.sitesPage .fieldHint {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .sitesPage .toolbar {

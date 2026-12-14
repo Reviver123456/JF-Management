@@ -21,6 +21,8 @@ import {
   type ScheduleDay,
   type SiteCatalogRecord
 } from "@/lib/pm-data";
+import { requestTouchesDate } from "@/lib/pm-job-plan";
+import type { PmScheduleRequestRecord } from "@/lib/pm-schedule-request";
 import { usePmData } from "@/lib/use-pm-data";
 import { useOwnerFromUrl } from "@/lib/hooks/use-owner-from-url";
 import {
@@ -118,6 +120,8 @@ export default function SchedulePage() {
   const [actionTone, setActionTone] = useState<"error" | "success">("success");
   const activeOwner = resolveActiveOwner({ selectedOwner, ownerParam, userName });
   const showAllOwners = isAllOwners(activeOwner);
+  const canManageOwnSchedule = !showAllOwners && normalizeOwnerName(activeOwner) === normalizeOwnerName(userName);
+  const [handlingRequestId, setHandlingRequestId] = useState("");
   const todayDate = useMemo(() => getDateString(), []);
   const sites = useMemo(
     () => showAllOwners ? data.siteCatalog : filterSitesByOwner(data.siteCatalog, activeOwner),
@@ -166,8 +170,45 @@ export default function SchedulePage() {
     () => getDisplayPlanJobs(visiblePmJobs, data.siteCatalog).filter((job) => job.date === selectedDate),
     [data.siteCatalog, selectedDate, visiblePmJobs]
   );
+  const pendingApprovalRequests = useMemo(
+    () => data.scheduleRequests.filter((request) => (
+      request.status === "pending"
+      && normalizeOwnerName(request.siteOwner) === normalizeOwnerName(userName)
+    )),
+    [data.scheduleRequests, userName]
+  );
+  const selectedDateApprovalRequests = useMemo(
+    () => pendingApprovalRequests.filter((request) => selectedDate && requestTouchesDate(request, selectedDate)),
+    [pendingApprovalRequests, selectedDate]
+  );
+  const myPendingScheduleRequests = useMemo(
+    () => data.scheduleRequests.filter((request) => (
+      request.status === "pending"
+      && normalizeOwnerName(request.requestedBy) === normalizeOwnerName(userName)
+    )),
+    [data.scheduleRequests, userName]
+  );
   const trailingBlankDays = (7 - ((month.leadingBlankDays + month.dayCount) % 7)) % 7;
   const followersLabel = lang === "th" ? "ผู้ติดตาม" : "Followers";
+  const pendingApprovalDays = useMemo(() => {
+    const days = new Set<number>();
+
+    if (!canManageOwnSchedule) {
+      return days;
+    }
+
+    pendingApprovalRequests.forEach((request) => {
+      for (let day = 1; day <= month.dayCount; day += 1) {
+        const dayDate = `${month.yearMonth ?? yearMonth}-${String(day).padStart(2, "0")}`;
+
+        if (requestTouchesDate(request, dayDate)) {
+          days.add(day);
+        }
+      }
+    });
+
+    return days;
+  }, [canManageOwnSchedule, month.dayCount, month.yearMonth, pendingApprovalRequests, yearMonth]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -205,6 +246,13 @@ export default function SchedulePage() {
   };
 
   const openAddPlan = (siteId?: string) => {
+    if (!canManageOwnSchedule) {
+      setActionTitle(t("feedback.notice"));
+      setActionTone("error");
+      setActionMessage(t("schedule.onlyOwnCalendarAdd"));
+      return;
+    }
+
     if (!selectedDay || selectedDateIsPast) {
       if (selectedDateIsPast) {
         setActionTitle(t("feedback.notice"));
@@ -247,7 +295,7 @@ export default function SchedulePage() {
         visitTime: job.time
       })
     });
-    const payload = await response.json() as { message?: string };
+    const payload = await response.json() as { message?: string; pendingApproval?: boolean };
 
     if (!response.ok) {
       throw new Error(payload.message ?? "Cannot add PM job.");
@@ -256,7 +304,38 @@ export default function SchedulePage() {
     await reload();
     setActionTitle(t("feedback.saveSuccess"));
     setActionTone("success");
-    setActionMessage(t("schedule.addSuccess"));
+    setActionMessage(payload.pendingApproval ? t("schedule.requestSent") : t("schedule.addSuccess"));
+  };
+
+  const handleScheduleRequest = async (requestId: string, action: "approve" | "reject") => {
+    setHandlingRequestId(requestId);
+    setActionMessage("");
+
+    try {
+      const response = await fetch(`/api/pm-schedule-requests/${encodeURIComponent(requestId)}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ action })
+      });
+      const payload = await response.json() as { message?: string };
+
+      if (!response.ok) {
+        throw new Error(payload.message ?? "Cannot update schedule request.");
+      }
+
+      await reload();
+      setActionTitle(action === "approve" ? t("schedule.approveSuccess") : t("schedule.rejectSuccess"));
+      setActionTone("success");
+      setActionMessage(action === "approve" ? t("schedule.approveSuccessDetail") : t("schedule.rejectSuccessDetail"));
+    } catch (requestError) {
+      setActionTitle(t("feedback.saveFailed"));
+      setActionTone("error");
+      setActionMessage(requestError instanceof Error ? requestError.message : "Cannot update schedule request.");
+    } finally {
+      setHandlingRequestId("");
+    }
   };
 
   const updatePlan = async (jobId: string, job: NewPlanJob) => {
@@ -336,6 +415,7 @@ export default function SchedulePage() {
             yearMonth={addingDate.yearMonth}
             sites={includeSiteInOptions(ownUnplannedSites, data.siteCatalog, addingDate.siteId ?? "")}
             systemUsers={systemUsers}
+            userName={userName}
             onClose={() => setAddingDate(null)}
             onSubmit={(siteId, time, followers, startDate, endDate) => addPlan({
               endDate,
@@ -357,6 +437,7 @@ export default function SchedulePage() {
             yearMonth={editingJob.date.slice(0, 7)}
             sites={includeSiteInOptions(ownUnplannedSites, data.siteCatalog, editingJob.siteId)}
             systemUsers={systemUsers}
+            userName={userName}
             deleting={deletingJobId === editingJob.id}
             onClose={() => setEditingJob(null)}
             onDelete={() => deletePlan(editingJob.id)}
@@ -427,7 +508,8 @@ export default function SchedulePage() {
                   "dayCell",
                   selectedDay === day ? "selectedDay" : "",
                   dayDate === todayDate ? "todayDay" : "",
-                  dayDate < todayDate ? "pastDay" : ""
+                  dayDate < todayDate ? "pastDay" : "",
+                  pendingApprovalDays.has(day) ? "pendingApprovalDay" : ""
                 ].filter(Boolean).join(" ");
 
                 return (
@@ -456,6 +538,20 @@ export default function SchedulePage() {
             <section className="dayDetailCard">
               <div>
                 <h3>{selectedDay ? formatDisplayDate(selectedDay, month.dateLabel, month.displayYear) : t("schedule.chooseDate")}</h3>
+                {canManageOwnSchedule && selectedDateApprovalRequests.length > 0 ? (
+                  <div className="scheduleApprovalList" aria-label={t("schedule.pendingApprovals")}>
+                    {selectedDateApprovalRequests.map((request) => (
+                      <ScheduleApprovalCard
+                        key={request.id}
+                        handling={handlingRequestId === request.id}
+                        request={request}
+                        siteCatalog={data.siteCatalog}
+                        onApprove={() => void handleScheduleRequest(request.id, "approve")}
+                        onReject={() => void handleScheduleRequest(request.id, "reject")}
+                      />
+                    ))}
+                  </div>
+                ) : null}
                 {selectedJobs.length > 0 ? (
                   <div className="plannedList">
                     {selectedJobs.map((job) => (
@@ -473,11 +569,21 @@ export default function SchedulePage() {
                   <p>{selectedDay ? t("schedule.noWorkToday") : t("schedule.chooseDateToAddJob")}</p>
                 )}
               </div>
-              {!selectedDateIsPast ? (
+              {!canManageOwnSchedule && selectedDay && !selectedDateIsPast ? (
+                <p className="scheduleManageHint">{t("schedule.onlyOwnCalendarAdd")}</p>
+              ) : null}
+              {canManageOwnSchedule && myPendingScheduleRequests.length > 0 ? (
+                <p className="schedulePendingHint">
+                  {lang === "th"
+                    ? `ส่งคำขอลงแผนรออนุมัติ ${myPendingScheduleRequests.length} รายการ`
+                    : `${myPendingScheduleRequests.length} schedule request(s) awaiting owner approval`}
+                </p>
+              ) : null}
+              {canManageOwnSchedule && !selectedDateIsPast ? (
                 <button
                   className="button primary addPlanButton"
                   type="button"
-                  disabled={!selectedDay || unplannedSites.length === 0}
+                  disabled={!selectedDay || (ownUnplannedSites.length === 0 && allUnplannedSites.length === 0)}
                   onClick={() => openAddPlan()}
                 >
                   <Plus size={15} />
@@ -499,7 +605,7 @@ export default function SchedulePage() {
                     className={isPlanned ? "unplannedItem scheduledSiteItem" : "unplannedItem"}
                     key={site.id}
                     type="button"
-                    disabled={isPlanned || !selectedDay || selectedDateIsPast}
+                    disabled={isPlanned || !selectedDay || selectedDateIsPast || !canManageOwnSchedule}
                     onClick={() => openAddPlan(site.id)}
                   >
                     <strong>{site.site}</strong>
@@ -521,6 +627,49 @@ export default function SchedulePage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+function ScheduleApprovalCard({
+  handling,
+  onApprove,
+  onReject,
+  request,
+  siteCatalog
+}: {
+  handling: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  request: PmScheduleRequestRecord;
+  siteCatalog: SiteCatalogRecord[];
+}) {
+  const { t } = useUi();
+  const site = siteCatalog.find((entry) => entry.id === request.siteId);
+  const dateLabel = request.visitDate === request.visitEndDate
+    ? request.visitDate
+    : `${request.visitDate} - ${request.visitEndDate}`;
+
+  return (
+    <article className="scheduleApprovalCard">
+      <div>
+        <strong>{t("schedule.pendingApprovals")}</strong>
+        <p>{site?.site ?? request.siteId}</p>
+        <span>
+          {t("schedule.requestedBy")} {request.requestedBy} · {dateLabel} · {request.visitTime}
+        </span>
+        {request.followers.length > 0 ? (
+          <span>{t("schedule.followers")}: {request.followers.join(", ")}</span>
+        ) : null}
+      </div>
+      <div className="scheduleApprovalActions">
+        <button className="button ghost" disabled={handling} type="button" onClick={onReject}>
+          {t("schedule.reject")}
+        </button>
+        <button className="button primary" disabled={handling} type="button" onClick={onApprove}>
+          {t("schedule.approve")}
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -577,6 +726,7 @@ function AddPlanModal({
   yearMonth,
   sites,
   systemUsers,
+  userName,
   onClose,
   onDelete,
   onSubmit
@@ -592,6 +742,7 @@ function AddPlanModal({
   yearMonth: string;
   sites: SiteCatalogRecord[];
   systemUsers: SystemUser[];
+  userName: string;
   onClose: () => void;
   onDelete?: () => Promise<void>;
   onSubmit: (
@@ -616,6 +767,11 @@ function AddPlanModal({
   const [saveError, setSaveError] = useState("");
   const selectedSiteId = availableSites.some((site) => site.id === siteId) ? siteId : availableSites[0]?.id ?? "";
   const selectedSite = availableSites.find((site) => site.id === selectedSiteId) ?? null;
+  const needsOwnerApproval = Boolean(
+    mode === "add"
+    && selectedSite
+    && !canEditPmJob(selectedSite.owner, userName)
+  );
   const followerUsers = systemUsers.filter((user) => normalizeOwnerName(user.name) !== normalizeOwnerName(selectedSite?.owner));
   const availableFollowerUsers = followerUsers.filter((user) => !followers.includes(user.name));
   const followersLabel = lang === "th" ? "ผู้ติดตาม" : "Followers";
@@ -697,6 +853,9 @@ function AddPlanModal({
             <span aria-hidden="true" />
             {t("schedule.viewAllSites")}
           </label>
+          {needsOwnerApproval ? (
+            <p className="scheduleApprovalHint">{t("schedule.crossOwnerHint")}</p>
+          ) : null}
           <label className="label">
             {t("fields.siteSelect")}
             <AppSelect className="select" value={selectedSiteId} onChange={(event) => setSiteId(event.target.value)}>
@@ -771,7 +930,7 @@ function AddPlanModal({
             <button className="button ghost" type="button" onClick={onClose}>{t("common.cancel")}</button>
           </div>
           <button className="button primary" type="submit" disabled={!selectedSiteId || isSaving}>
-            {mode === "edit" ? t("common.save") : t("schedule.addJob")}
+            {mode === "edit" ? t("common.save") : needsOwnerApproval ? t("schedule.sendApprovalRequest") : t("schedule.addJob")}
           </button>
         </footer>
       </form>

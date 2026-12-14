@@ -1,4 +1,5 @@
 import { buildPmAppData, formatVisitTime, normalizeOwnerName, type PmJobRecord, type PmWorkDetails, type SiteCatalogRecord, type SiteContractDetails, type SiteRecord } from "@/lib/pm-data";
+import { toPmScheduleRequestRecord } from "@/lib/pm-schedule-request";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -131,6 +132,20 @@ export async function listPmJobsFromDb() {
   return data.map(toPmJobRecord);
 }
 
+export async function listScheduleRequestsFromDb() {
+  const supabase = await createDataClient();
+  const { data, error } = await supabase
+    .from("pm_schedule_requests")
+    .select("*")
+    .order("visit_date", { ascending: false });
+
+  if (error) {
+    throw new Error(`Supabase pm_schedule_requests query failed: ${error.message}`);
+  }
+
+  return (data ?? []).map(toPmScheduleRequestRecord);
+}
+
 export async function listWorkSitesFromDb() {
   const supabase = await createDataClient();
   const { data, error } = await supabase
@@ -179,11 +194,12 @@ export async function getWorkSiteBySiteIdFromDb(siteId: string) {
 }
 
 export async function getPmAppDataFromDb() {
-  const [siteCatalog, pmJobs, sites] = await Promise.all([
+  const [siteCatalog, pmJobs, scheduleRequests, sites] = await Promise.all([
     listSitesFromDb(),
     listPmJobsFromDb(),
+    listScheduleRequestsFromDb(),
     listWorkSitesFromDb()
   ]);
 
-  return buildPmAppData({ siteCatalog, pmJobs, sites });
+  return buildPmAppData({ siteCatalog, pmJobs, scheduleRequests, sites });
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -22,7 +21,7 @@ import { PageLoadingRing } from "@/components/PageLoadingRing";
 import { useUi } from "@/lib/i18n";
 import { clearAppBrowserCache } from "@/lib/auth/clear-app-cache";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { JF_LOGO_ALT, JF_LOGO_SRC } from "@/lib/branding";
+import { BrandLogo } from "@/components/BrandLogo";
 import { getFirstName } from "@/lib/get-first-name";
 import { PageEnterTransition } from "@/components/PageEnterTransition";
 import { DarkThemeAnimatedBackdrop } from "@/components/DarkThemeAnimatedBackdrop";
@@ -161,13 +160,7 @@ export function AppShell({
       >
         <Link className="brand" href="/dashboard" aria-label={brandUserName} onClick={closeMobileMenu}>
           <span className="brandMarkJf">
-            <Image
-              alt={JF_LOGO_ALT}
-              className="brandJfLogo"
-              height={28}
-              src={JF_LOGO_SRC}
-              width={44}
-            />
+            <BrandLogo className="brandJfLogo" height={28} width={44} />
           </span>
           <span className="brandText">
             <strong title={brandUserName}>{brandUserName}</strong>
@@ -220,13 +213,7 @@ export function AppShell({
         <header className="mobileTopbar">
           <Link className="mobileBrand" href="/dashboard" aria-label={brandUserName} onClick={closeMobileMenu}>
             <span className="brandMarkJf brandMarkJfMobile">
-              <Image
-                alt={JF_LOGO_ALT}
-                className="brandJfLogo"
-                height={24}
-                src={JF_LOGO_SRC}
-                width={38}
-              />
+              <BrandLogo className="brandJfLogo" height={24} width={38} />
             </span>
             <strong title={brandUserName}>{brandUserName}</strong>
           </Link>

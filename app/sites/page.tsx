@@ -71,6 +71,7 @@ import {
 } from "@/lib/owner-filter";
 import { syncContractDetailsPmScores } from "@/lib/site-pm-score";
 import { mergeProvinceOptions } from "@/lib/thai-provinces";
+import { mergeRegionOptions, resolveRegionForProvince } from "@/lib/thai-province-region";
 import {
   emptySiteContactEntry,
   normalizeSiteContactList,
@@ -582,8 +583,11 @@ function SiteModal({
   const [activeTab, setActiveTab] = useState<SiteTab>("customer");
   const [selectedOwner, setSelectedOwner] = useState(site.owner);
   const [siteName, setSiteName] = useState(site.site);
+  const regionOptions = useMemo(() => mergeRegionOptions(regions), [regions]);
   const [province, setProvince] = useState(site.province);
-  const [region, setRegion] = useState(site.region);
+  const [region, setRegion] = useState(() => (
+    site.province ? resolveRegionForProvince(site.province, mergeRegionOptions(regions)) : site.region
+  ));
   const [contacts, setContacts] = useState<SiteContactEntry[]>(() => (
     mode === "add" ? [emptySiteContactEntry()] : readSiteContacts(site)
   ));
@@ -626,12 +630,17 @@ function SiteModal({
     setSelectedOwner(site.owner);
     setSiteName(site.site);
     setProvince(site.province);
-    setRegion(site.region);
+    setRegion(site.province ? resolveRegionForProvince(site.province, regionOptions) : site.region);
     setContacts(readSiteContacts(site));
     setSiteLocation(readSiteLocation(site));
     setContractNumber(site.contract);
     setContractDetails(site.contractDetails ?? {});
-  }, [mode, site]);
+  }, [mode, regionOptions, site]);
+
+  const updateProvince = useCallback((value: string) => {
+    setProvince(value);
+    setRegion(resolveRegionForProvince(value, regionOptions));
+  }, [regionOptions]);
 
   const applyChecklistConfig = useCallback((config: PmChecklistConfig) => {
     const normalizedConfig = normalizePmChecklistConfig(config);
@@ -1060,7 +1069,6 @@ function SiteModal({
             province={province}
             provinceOptions={provinces}
             region={region}
-            regions={regions}
             selectedOwner={selectedOwner}
             siteName={siteName}
             systemUsers={systemUsers}
@@ -1069,8 +1077,7 @@ function SiteModal({
             onContractCountChange={updateContractCount}
             onOwnerChange={setSelectedOwner}
             onLocationChange={setSiteLocation}
-            onProvinceChange={setProvince}
-            onRegionChange={setRegion}
+            onProvinceChange={updateProvince}
             onRemoveContact={removeContact}
             onSiteNameChange={setSiteName}
           />
@@ -1102,7 +1109,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, provinces, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, provinces, region, regionOptions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateProvince, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">
@@ -1345,7 +1352,6 @@ function CustomerTab({
   province,
   provinceOptions,
   region,
-  regions,
   selectedOwner,
   siteName,
   systemUsers,
@@ -1355,7 +1361,6 @@ function CustomerTab({
   onLocationChange,
   onOwnerChange,
   onProvinceChange,
-  onRegionChange,
   onRemoveContact,
   onSiteNameChange
 }: {
@@ -1364,7 +1369,6 @@ function CustomerTab({
   province: string;
   provinceOptions: string[];
   region: string;
-  regions: string[];
   selectedOwner: string;
   siteName: string;
   systemUsers: SystemUser[];
@@ -1374,7 +1378,6 @@ function CustomerTab({
   onLocationChange: (location: { latitude: string; longitude: string }) => void;
   onOwnerChange: (owner: string) => void;
   onProvinceChange: (value: string) => void;
-  onRegionChange: (value: string) => void;
   onRemoveContact: (index: number) => void;
   onSiteNameChange: (value: string) => void;
 }) {
@@ -1463,12 +1466,18 @@ function CustomerTab({
         </label>
         <label className="label">
           {`${t("fields.regionArea")} *`}
-          <AppSelect className="select" value={region} onChange={(event) => onRegionChange(event.target.value)}>
-            <option value="">{t("fields.selectRegion")}</option>
-            {regions.map((regionOption) => (
-              <option key={regionOption} value={regionOption}>{regionOption}</option>
-            ))}
+          <AppSelect
+            className="select"
+            disabled
+            value={region}
+          >
+            {region ? (
+              <option value={region}>{region}</option>
+            ) : (
+              <option value="">{t("sites.regionAwaitProvince")}</option>
+            )}
           </AppSelect>
+          <span className="fieldHint">{t("sites.regionLockedHint")}</span>
         </label>
         <label className="label">
           {`${t("fields.siteOwner")} *`}

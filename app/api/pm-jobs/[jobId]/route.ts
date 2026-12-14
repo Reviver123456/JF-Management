@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getNextPmOrderNos, getPmOrderNoFromWorkDetails } from "@/lib/pm-order-no";
 import { getServerUserName } from "@/lib/auth/server-user";
-import { canEditPmJob, normalizeOwnerName } from "@/lib/pm-data";
+import { canEditPmJob, isPmWorkWithinEditWindow, normalizeOwnerName } from "@/lib/pm-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -331,6 +331,10 @@ export async function PATCH(
 
     if (!job) {
       return NextResponse.json({ message: "PM job not found." }, { status: 404 });
+    }
+
+    if (!isPmWorkWithinEditWindow(job.visit_date)) {
+      return NextResponse.json({ message: "This PM job can no longer be edited." }, { status: 403 });
     }
 
     const { data: site, error: siteError } = await supabase

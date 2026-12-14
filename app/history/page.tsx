@@ -32,6 +32,7 @@ import {
   getSiteContractItems,
   getSiteContractLabel,
   getSiteContractVisitTotal,
+  isPmWorkWithinEditWindow,
   mergeWorkDetailsForContract,
   normalizeOwnerName,
   type PmJobRecord,
@@ -232,6 +233,7 @@ function HistoryDetailView({
     ?? activeJob?.endTime
     ?? site.endTime
   );
+  const canEditRecord = isPmWorkWithinEditWindow(site.visitDate);
 
   return (
     <div className="detailPage">
@@ -327,10 +329,14 @@ function HistoryDetailView({
 
       <div className="stickyActions">
         <button className="button ghost" type="button" onClick={onBack}>{t("common.back")}</button>
-        <Link className="button primary" href={`/pm-work?jobId=${encodeURIComponent(report.jobId)}`}>
-          <Pencil size={16} />
-          {t("history.editData")}
-        </Link>
+        {canEditRecord ? (
+          <Link className="button primary" href={`/pm-work?jobId=${encodeURIComponent(report.jobId)}`}>
+            <Pencil size={16} />
+            {t("history.editData")}
+          </Link>
+        ) : (
+          <p className="historyEditLockedNote" role="status">{t("history.editWindowClosed")}</p>
+        )}
       </div>
     </div>
   );

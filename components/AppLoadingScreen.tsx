@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePageEnterProps } from "@/components/PageEnterTransition";
 
 export function AppLoadingScreen({
@@ -63,12 +63,11 @@ export function AppLoadingScreen({
       </div>
 
       <div className="appLoadingContent">
-        <Image
-          alt="JF Advance Med"
+        <BrandLogo
           className="appLoadingLogo"
           height={112}
+          native
           priority
-          src="/report-templates/LOGO-JF.webp"
           width={360}
         />
 

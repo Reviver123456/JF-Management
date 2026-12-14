@@ -1,3 +1,5 @@
+import type { PmScheduleRequestRecord } from "@/lib/pm-schedule-request";
+
 export type WorkStatus = "completed" | "inProgress" | "pending" | "abnormal";
 
 type StatusClassName = "success" | "info" | "warning" | "danger";
@@ -288,6 +290,7 @@ export type ScheduleDay = {
 export type PmAppData = {
   siteCatalog: SiteCatalogRecord[];
   pmJobs: PmJobRecord[];
+  scheduleRequests: PmScheduleRequestRecord[];
   sites: SiteRecord[];
   metrics: Metric[];
   scheduleDays: ScheduleDay[];
@@ -300,6 +303,7 @@ export type PmAppData = {
 export const emptyPmAppData: PmAppData = {
   siteCatalog: [],
   pmJobs: [],
+  scheduleRequests: [],
   sites: [],
   metrics: [
     { id: "sites", value: "0", trend: "+0", color: "blue" },
@@ -326,6 +330,40 @@ export function getDateString(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export const PM_WORK_EDIT_WINDOW_DAYS = 7;
+
+function parseYmdUtc(value: string) {
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
+
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  return Date.UTC(year, month - 1, day);
+}
+
+export function daysBetweenYmd(startDate: string, endDate: string) {
+  const start = parseYmdUtc(startDate);
+  const end = parseYmdUtc(endDate);
+
+  if (start === null || end === null) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return Math.floor((end - start) / 86_400_000);
+}
+
+export function isPmWorkWithinEditWindow(visitDate: string, today = getDateString()) {
+  const normalizedVisitDate = visitDate.trim();
+
+  if (!normalizedVisitDate) {
+    return false;
+  }
+
+  const daysSinceVisit = daysBetweenYmd(normalizedVisitDate, today);
+  return daysSinceVisit <= PM_WORK_EDIT_WINDOW_DAYS;
 }
 
 export function formatVisitTime(time: string | null | undefined) {
@@ -632,10 +670,12 @@ function formatReportDate(date: string) {
 export function buildPmAppData({
   siteCatalog,
   pmJobs,
+  scheduleRequests = [],
   sites
 }: {
   siteCatalog: SiteCatalogRecord[];
   pmJobs: PmJobRecord[];
+  scheduleRequests?: PmScheduleRequestRecord[];
   sites: SiteRecord[];
 }): PmAppData {
   const uniquePmJobs = getUniquePmJobs(pmJobs);
@@ -644,6 +684,7 @@ export function buildPmAppData({
   return {
     siteCatalog,
     pmJobs,
+    scheduleRequests,
     sites,
     metrics: [
       { id: "sites", value: String(siteCatalog.length), trend: "+0", color: "blue" },

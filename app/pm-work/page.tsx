@@ -57,6 +57,7 @@ import {
   emptyPmContractChecklistData,
   canEditPmJob,
   filterPmJobsByParticipant,
+  isPmWorkWithinEditWindow,
   getContractCount,
   getDateString,
   getPmContractChecklistData,
@@ -540,7 +541,9 @@ function DetailView({
   onSaved: () => Promise<void>;
 }) {
   const { lang, t } = useUi();
-  const readOnly = !canEditPmJob(site.owner, userName);
+  const editLockedByRole = !canEditPmJob(site.owner, userName);
+  const editLockedByDate = !isPmWorkWithinEditWindow(site.visitDate);
+  const readOnly = editLockedByRole || editLockedByDate;
   const status = statusMeta[site.status];
   const savedDetails = site.workDetails;
   const pmOrderNo = getPmOrderNoFromWorkDetails(savedDetails);
@@ -1046,7 +1049,13 @@ function DetailView({
       </div>
 
       {readOnly ? (
-        <p className="followerReadOnlyBanner" role="status">{t("pm.followerReadOnly")}</p>
+        <p className="followerReadOnlyBanner" role="status">
+          {editLockedByDate && !editLockedByRole
+            ? t("pm.editWindowClosed")
+            : editLockedByRole && editLockedByDate
+              ? `${t("pm.followerReadOnly")} ${t("pm.editWindowClosed")}`
+              : t("pm.followerReadOnly")}
+        </p>
       ) : null}
 
       <section className="card">

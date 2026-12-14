@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useUi } from "@/lib/i18n";
@@ -51,13 +51,11 @@ function LoadingPopupContent({
       role="status"
     >
       <article className="appPopupCard appPopupCardLoading">
-        <Image
-          alt=""
-          aria-hidden="true"
+        <BrandLogo
           className="appPopupBrandLogo"
           height={62}
+          native
           priority
-          src="/report-templates/LOGO-JF.webp"
           width={132}
         />
         <div

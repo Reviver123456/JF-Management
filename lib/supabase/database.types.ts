@@ -113,6 +113,56 @@ export type Database = {
           }
         ];
       };
+      pm_schedule_requests: {
+        Row: {
+          id: string;
+          site_id: string;
+          requested_by: string;
+          site_owner: string;
+          visit_date: string;
+          visit_end_date: string;
+          visit_time: string;
+          followers: Json;
+          status: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          site_id: string;
+          requested_by: string;
+          site_owner: string;
+          visit_date: string;
+          visit_end_date: string;
+          visit_time: string;
+          followers?: Json;
+          status?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          site_id?: string;
+          requested_by?: string;
+          site_owner?: string;
+          visit_date?: string;
+          visit_end_date?: string;
+          visit_time?: string;
+          followers?: Json;
+          status?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pm_schedule_requests_site_id_fkey";
+            columns: ["site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
       user_profiles: {
         Row: {
           user_id: string;
