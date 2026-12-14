@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "check:env": "node scripts/check-env.mjs",
+    "keepalive:supabase": "node scripts/supabase-keepalive.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "npm run test && npm run typecheck",

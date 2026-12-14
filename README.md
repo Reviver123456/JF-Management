@@ -29,6 +29,31 @@ See `.env.example`. After changes, restart dev server. Check DB: `GET /api/db/he
 2. Create users in Authentication; set `full_name` in user metadata when needed.
 3. First Google sign-in stays **pending** until you set `user_access.status = 'approved'`.
 
+### Keep Supabase awake (free tier)
+
+Inactive projects can pause. This repo pings the database about **every 2 days** via GitHub Actions (`scripts/supabase-keepalive.mjs` — `select id limit 1` on `sites`).
+
+**GitHub → Settings → Secrets and variables → Actions** add:
+
+| Secret | Value |
+|--------|--------|
+| `SUPABASE_URL` | Same as `NEXT_PUBLIC_SUPABASE_URL` |
+| `SUPABASE_SECRET_KEY` | Service role / secret key |
+
+Optional publishable key secret if you prefer not to store the service role in Actions: `SUPABASE_PUBLISHABLE_KEY`.
+
+Manual test: `npm run keepalive:supabase` (reads `.env.local`).  
+Scheduled workflow: `.github/workflows/supabase-keepalive.yml` (Mon/Wed/Fri 03:15 UTC). Use **Actions → Supabase keep-alive → Run workflow** once after adding secrets.
+
+**Production HTTP cron** (Render cron job, UptimeRobot, etc.):
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
+  "https://jf-management.onrender.com/api/cron/supabase-keepalive"
+```
+
+Set `CRON_SECRET` in Render env; without it the route returns 401 in production.
+
 ## Deploy (Render)
 
 1. Connect repo `Reviver123456/JF-Management` on [Render](https://render.com).
