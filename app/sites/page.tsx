@@ -383,11 +383,7 @@ export default function SitesPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadSystemUsers();
-  }, [loadSystemUsers]);
-
-  useRegisterAppRefresh(loadSystemUsers);
+  useRegisterAppRefresh(loadSystemUsers, { runOnMount: true });
   usePullToRefreshDisabled(Boolean(modalSite));
 
   const ownerOptions = useMemo(
@@ -617,21 +613,6 @@ function SiteModal({
   const visibleTabs = useMemo(() => (
     tabs.filter((tab) => tab.id === "customer" || tab.id === "contract" || selectedInspectionTabs.includes(tab.id as InspectionTab))
   ), [selectedInspectionTabs]);
-
-  useEffect(() => {
-    if (mode === "add") {
-      return;
-    }
-
-    setSelectedOwner(site.owner);
-    setSiteName(site.site);
-    setProvince(site.province);
-    setRegion(site.province ? resolveRegionForProvince(site.province, regionOptions) : site.region);
-    setContacts(readSiteContacts(site));
-    setSiteLocation(readSiteLocation(site));
-    setContractNumber(site.contract);
-    setContractDetails(site.contractDetails ?? {});
-  }, [mode, regionOptions, site]);
 
   const updateProvince = useCallback((value: string) => {
     setProvince(value);
@@ -1105,7 +1086,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, provinces, region, regionOptions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateProvince, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, provinces, region, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateProvince, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">

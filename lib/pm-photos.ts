@@ -82,19 +82,40 @@ export function normalizeStoredPhoto(entry: PmStoredPhoto | string | null | unde
     return {
       id: entry.id || createPhotoId(),
       name: entry.name || "photo.jpg",
-      dataUrl: entry.dataUrl
+      dataUrl: entry.dataUrl,
+      storagePath: entry.storagePath,
+      hotStoredAt: entry.hotStoredAt
+    } satisfies PmStoredPhoto;
+  }
+
+  if (entry.storagePath) {
+    return {
+      id: entry.id || createPhotoId(),
+      name: entry.name || "photo.jpg",
+      storagePath: entry.storagePath,
+      hotStoredAt: entry.hotStoredAt
     } satisfies PmStoredPhoto;
   }
 
   return null;
 }
 
+function normalizePhotoList(items: Array<PmStoredPhoto | string> | undefined): PmStoredPhoto[] {
+  const next: PmStoredPhoto[] = [];
+
+  for (const item of items ?? []) {
+    const photo = normalizeStoredPhoto(item);
+
+    if (photo) {
+      next.push(photo);
+    }
+  }
+
+  return next;
+}
+
 export function mergePhotoState(value: Record<string, Array<PmStoredPhoto | string>> | undefined): PhotoState {
-  const normalizeList = (items: Array<PmStoredPhoto | string> | undefined) => (
-    (items ?? [])
-      .map((item) => normalizeStoredPhoto(item))
-      .filter((item): item is PmStoredPhoto => Boolean(item))
-  );
+  const normalizeList = normalizePhotoList;
 
   return {
     device: normalizeList(value?.device),
@@ -104,13 +125,24 @@ export function mergePhotoState(value: Record<string, Array<PmStoredPhoto | stri
   };
 }
 
-export function serializePhotoState(value: PhotoState) {
+export function serializePhotoStateForDb(value: PhotoState) {
+  const sanitize = (photo: PmStoredPhoto): PmStoredPhoto => ({
+    id: photo.id,
+    name: photo.name,
+    storagePath: photo.storagePath,
+    hotStoredAt: photo.hotStoredAt
+  });
+
   return {
-    device: value.device,
-    overview: value.overview,
-    issue: value.issue,
-    part: value.part
+    device: value.device.map(sanitize),
+    overview: value.overview.map(sanitize),
+    issue: value.issue.map(sanitize),
+    part: value.part.map(sanitize)
   };
+}
+
+export function serializePhotoState(value: PhotoState) {
+  return serializePhotoStateForDb(value);
 }
 
 const photoCategorySlugs: Record<PhotoCategory, string> = {
@@ -243,6 +275,20 @@ export function listWorkPhotos(value: Record<string, Array<PmStoredPhoto | strin
   ));
 }
 
+export async function downloadWorkPhotosZipAsync({
+  archiveName,
+  photosValue
+}: {
+  archiveName: string;
+  photosValue: Record<string, Array<PmStoredPhoto | string>> | undefined;
+}) {
+  const { resolvePmPhotoStateUrls } = await import("@/lib/pm-photo-resolve-urls");
+  const merged = mergePhotoState(photosValue);
+  const resolved = await resolvePmPhotoStateUrls(merged);
+
+  return downloadWorkPhotosZip({ archiveName, photosValue: resolved });
+}
+
 export function downloadWorkPhotosZip({
   archiveName,
   photosValue
@@ -250,12 +296,18 @@ export function downloadWorkPhotosZip({
   archiveName: string;
   photosValue: Record<string, Array<PmStoredPhoto | string>> | undefined;
 }) {
-  const entries = listWorkPhotos(photosValue).map(({ fileName, photo }) => ({
-    name: fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".png")
-      ? fileName
-      : `${fileName.replace(/\.[^.]+$/, "") || fileName}.jpg`,
-    data: dataUrlToBytes(photo.dataUrl)
-  }));
+  const entries = listWorkPhotos(photosValue).flatMap(({ fileName, photo }) => {
+    if (!photo.dataUrl) {
+      return [];
+    }
+
+    return [{
+      name: fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".png")
+        ? fileName
+        : `${fileName.replace(/\.[^.]+$/, "") || fileName}.jpg`,
+      data: dataUrlToBytes(photo.dataUrl)
+    }];
+  });
 
   if (entries.length === 0) {
     return false;

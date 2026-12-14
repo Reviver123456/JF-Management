@@ -20,6 +20,7 @@ Open **http://localhost:3000** (avoid mixing `127.0.0.1` and `localhost` during 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | yes |
 | `SUPABASE_SECRET_KEY` | yes (server only) |
 | `NEXT_PUBLIC_APP_URL` | production (e.g. `https://jf-management.onrender.com`) |
+| `CRON_SECRET` | optional — protects `/api/cron/*` in production |
 
 See `.env.example`. After changes, restart dev server. Check DB: `GET /api/db/health` → `"ok": true`.
 
@@ -53,6 +54,13 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
 ```
 
 Set `CRON_SECRET` in Render env; without it the route returns 401 in production.
+
+### PM photos (Supabase Storage hot cache)
+
+1. In Supabase SQL editor, run the storage bucket block at the end of `supabase/schema.sql` (`pm-photo-hot` bucket) if the project already existed before this change.
+2. PM photo uploads go to **Supabase Storage** (hot cache) only — print/export PDF from the report screens uses the browser print dialog; no Google Drive upload.
+
+**Hot cache:** keeps the latest photos per site. When a site is photographed again on another PM job, older hot files for that site are removed from storage (job records may keep inline thumbnails if already saved).
 
 ## Deploy (Render)
 

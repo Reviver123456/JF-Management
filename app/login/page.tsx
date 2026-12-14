@@ -110,7 +110,7 @@ function LoginPageContent() {
     setIsSubmitting(true);
     setMessage("");
     setMessageTone("error");
-    window.location.assign("/auth/google");
+    void router.push("/auth/google");
   };
 
   const signIn = async () => {

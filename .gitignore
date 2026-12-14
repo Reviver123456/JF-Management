@@ -10,6 +10,9 @@ out/
 # Local environment files
 .env*.local
 
+# Optional local secrets (gitignored)
+secrets/*.json
+
 # Logs
 npm-debug.log*
 yarn-debug.log*

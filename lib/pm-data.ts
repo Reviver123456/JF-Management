@@ -106,7 +106,9 @@ export type PmExpenseDetails = {
 export type PmStoredPhoto = {
   id: string;
   name: string;
-  dataUrl: string;
+  dataUrl?: string;
+  storagePath?: string;
+  hotStoredAt?: string;
 };
 
 export type PmContractChecklistData = {

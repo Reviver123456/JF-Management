@@ -2,6 +2,7 @@
 
 import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -108,7 +109,7 @@ export function DateRangePicker({
     [yearRangeStart]
   );
 
-  const updatePanelPosition = () => {
+  const updatePanelPosition = useCallback(() => {
     const trigger = triggerRef.current;
 
     if (!trigger) {
@@ -133,7 +134,7 @@ export function DateRangePicker({
     }
 
     setPanelStyle({ top, left, width });
-  };
+  }, [view]);
 
   const openPanel = () => {
     const nextRange = normalizeDateRange(startDate, endDate);
@@ -177,7 +178,7 @@ export function DateRangePicker({
       window.removeEventListener("scroll", handlePosition, true);
       window.removeEventListener("resize", handlePosition);
     };
-  }, [open, view]);
+  }, [open, updatePanelPosition]);
 
   useEffect(() => {
     if (!open) {

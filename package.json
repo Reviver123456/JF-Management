@@ -21,6 +21,7 @@
     "@supabase/realtime-js": "^2.119.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.107.0",
+    "html2pdf.js": "^0.10.2",
     "lucide-react": "latest",
     "next": "^16.4.6",
     "react": "latest",

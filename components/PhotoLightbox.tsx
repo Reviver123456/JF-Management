@@ -106,6 +106,7 @@ export function PhotoLightbox({
               <ChevronLeft size={22} />
             </button>
           ) : null}
+          {/* eslint-disable-next-line @next/next/no-img-element -- lightbox shows dynamic blob/signed photo URLs */}
           <img alt={activePhoto.name} className="photoLightboxImage" src={activePhoto.src} />
           {photos.length > 1 ? (
             <button aria-label={t("pm.lightboxNext")} className="photoLightboxNav photoLightboxNavNext" type="button" onClick={showNext}>

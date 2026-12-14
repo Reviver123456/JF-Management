@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Plus, Trash2, UserRound, X } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
 import { AppSelect } from "@/components/AppSelect";
@@ -229,11 +229,7 @@ export default function SchedulePage() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadSystemUsers();
-  }, [loadSystemUsers]);
-
-  useRegisterAppRefresh(loadSystemUsers);
+  useRegisterAppRefresh(loadSystemUsers, { runOnMount: true });
   usePullToRefreshDisabled(Boolean(addingDate || editingJob || viewingJob));
 
   const moveMonth = (direction: -1 | 1) => {
@@ -816,12 +812,6 @@ function AddPlanModal({
       setEndDate(value);
     }
   };
-
-  useEffect(() => {
-    const pool = showAllSitesInModal ? allSites : sites;
-
-    setSiteId((current) => (pool.some((site) => site.id === current) ? current : pool[0]?.id ?? ""));
-  }, [allSites, showAllSitesInModal, sites]);
 
   return (
     <div className="scheduleEditorPage">

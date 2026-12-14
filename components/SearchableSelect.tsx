@@ -48,24 +48,19 @@ export function SearchableSelect({
   const inputRef = useRef<HTMLInputElement>(null);
   const isClient = useIsClient();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState(value);
+  const [draftQuery, setDraftQuery] = useState(value);
   const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width: number } | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setQuery(value);
-    }
-  }, [open, value]);
+  const inputValue = open ? draftQuery : value;
 
   const filteredOptions = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+    const normalizedQuery = (open ? draftQuery : value).trim().toLowerCase();
 
     if (!normalizedQuery) {
       return options;
     }
 
     return options.filter((option) => option.toLowerCase().includes(normalizedQuery));
-  }, [options, query]);
+  }, [draftQuery, open, options, value]);
 
   const updateMenuPosition = () => {
     const input = inputRef.current;
@@ -141,12 +136,12 @@ export function SearchableSelect({
 
   const commitValue = (nextValue: string) => {
     onChange(nextValue);
-    setQuery(nextValue);
+    setDraftQuery(nextValue);
     setOpen(false);
   };
 
   const syncQueryToValue = () => {
-    const trimmed = query.trim();
+    const trimmed = draftQuery.trim();
 
     if (!trimmed) {
       commitValue("");
@@ -211,12 +206,15 @@ export function SearchableSelect({
           ref={inputRef}
           role="combobox"
           type="text"
-          value={query}
+          value={inputValue}
           onChange={(event) => {
-            setQuery(event.target.value);
+            setDraftQuery(event.target.value);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setDraftQuery(value);
+            setOpen(true);
+          }}
           onBlur={() => {
             window.setTimeout(() => {
               if (!menuRef.current?.contains(document.activeElement)) {

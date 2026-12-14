@@ -156,3 +156,8 @@ for update
 to authenticated
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
+
+-- PM photo hot cache in Supabase Storage (replace per site when re-photographed on a newer PM job)
+insert into storage.buckets (id, name, public)
+values ('pm-photo-hot', 'pm-photo-hot', false)
+on conflict (id) do nothing;

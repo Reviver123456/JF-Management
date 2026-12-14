@@ -7,7 +7,7 @@ import { ReportDocumentPacket } from "@/components/reports/pm-document/packet";
 import { LoadingButton } from "@/components/LoadingButton";
 import { ReportExportMenu } from "@/components/reports/ReportExportMenu";
 import { useUi } from "@/lib/i18n";
-import { downloadWorkPhotosZip } from "@/lib/pm-photos";
+import { downloadWorkPhotosZipAsync } from "@/lib/pm-photos";
 import type { PmJobRecord } from "@/lib/pm-data";
 import { getSiteContractItems, getSiteContractLabel } from "@/lib/pm-data";
 import { deliverReportByEmail } from "@/lib/report-email-client";
@@ -50,39 +50,6 @@ export function PmReportPreviewPage({
     return getReportExportHtml(documentRef.current);
   }, [documentRef]);
 
-  const openReportPrintDialog = useCallback((options?: { forPdfDownload?: boolean }) => {
-    const content = getReportExportContent();
-
-    if (!content) {
-      setExportHint(false);
-      setExportMessage("ไม่พบเนื้อหารายงาน กรุณากดพรีวิวแล้วลองใหม่ หรือรอสักครู่แล้วลองอีกครั้ง");
-      return false;
-    }
-
-    const didPrint = printReportPdf(
-      prepareOfficeExportContentSync(content),
-      getReportExportTitle(preview.row)
-    );
-
-    if (!didPrint) {
-      setExportHint(false);
-      setExportMessage("ไม่สามารถเปิดหน้าพิมพ์ได้ กรุณาลองใหม่อีกครั้ง");
-      return false;
-    }
-
-    if (options?.forPdfDownload) {
-      setExportHint(true);
-      setExportMessage(
-        `เปิดหน้าต่างพิมพ์แล้ว — เลือก Save as PDF / บันทึกเป็น PDF ชื่อไฟล์ควรเป็น "${getReportExportTitle(preview.row)}"`
-      );
-    } else {
-      setExportHint(false);
-      setExportMessage("");
-    }
-
-    return true;
-  }, [getReportExportContent, preview.row]);
-
   const sendReportEmail = useCallback(async () => {
     if (isSendingEmail) {
       return;
@@ -114,23 +81,41 @@ export function PmReportPreviewPage({
 
   const exportReportPdf = () => {
     setExportHint(false);
-    openReportPrintDialog({ forPdfDownload: true });
+
+    const content = getReportExportContent();
+
+    if (!content) {
+      setExportMessage(t("reports.exportEmpty"));
+      return;
+    }
+
+    const prepared = prepareOfficeExportContentSync(content);
+    const title = getReportExportTitle(preview.row);
+    if (!printReportPdf(prepared, title)) {
+      setExportMessage(t("reports.exportPrintFailed"));
+      return;
+    }
+
+    setExportHint(true);
+    setExportMessage(t("reports.reportExportHint").replace("{title}", title));
   };
 
   const exportReportPhotos = () => {
     setExportHint(false);
 
-    const didDownload = downloadWorkPhotosZip({
+    void downloadWorkPhotosZipAsync({
       archiveName: getReportExportTitle(preview.row),
       photosValue: preview.row.workDetails?.photos
-    });
+    }).then((didDownload) => {
+      if (!didDownload) {
+        setExportMessage(t("reports.noPhotosToDownload"));
+        return;
+      }
 
-    if (!didDownload) {
+      setExportMessage("");
+    }).catch(() => {
       setExportMessage(t("reports.noPhotosToDownload"));
-      return;
-    }
-
-    setExportMessage("");
+    });
   };
 
   return (
@@ -167,7 +152,11 @@ export function PmReportPreviewPage({
           >
             {t("reports.sendEmail")}
           </LoadingButton>
-          <ReportExportMenu disabled={isSendingEmail} onExportPdf={exportReportPdf} onExportPhotos={exportReportPhotos} />
+          <ReportExportMenu
+            disabled={isSendingEmail}
+            onExportPdf={exportReportPdf}
+            onExportPhotos={exportReportPhotos}
+          />
         </div>
       </header>
 

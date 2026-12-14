@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -52,6 +52,7 @@ import {
 } from "@/lib/owner-filter";
 import type { PmChecklistKey } from "@/lib/pm-checklist-config";
 import { checklistTabs as checklistTabDefs } from "@/lib/pm-checklist-data";
+import { useHydratePmPhotoUrlsOnMount } from "@/lib/pm-photo-use-display";
 import { mergePhotoState, type PhotoCategory } from "@/lib/pm-photos";
 
 const photoUploadItems: { key: PhotoCategory; labelKey: "pm.devicePhoto" | "pm.overviewPhoto" | "pm.issuePhoto" | "pm.partPhoto" }[] = [
@@ -327,7 +328,7 @@ function HistoryDetailView({
         </section>
       ) : null}
 
-      <HistoryPhotosSection report={report} />
+      <HistoryPhotosSection key={report.jobId} report={report} />
 
       <div className="stickyActions">
         <button className="button ghost" type="button" onClick={onBack}>{t("common.back")}</button>
@@ -356,7 +357,11 @@ function Info({ label, value }: { label: string; value: string }) {
 function HistoryPhotosSection({ report }: { report: ReportRow }) {
   const { t } = useUi();
   const [showPhotos, setShowPhotos] = useState(false);
-  const photos = mergePhotoState(report.workDetails?.photos);
+  const mergedPhotos = useMemo(
+    () => mergePhotoState(report.workDetails?.photos),
+    [report.workDetails?.photos]
+  );
+  const photos = useHydratePmPhotoUrlsOnMount(mergedPhotos);
   const photoNotes = report.workDetails?.photoNotes ?? {};
   const categoriesWithContent = photoUploadItems.filter(
     (item) => photos[item.key].length > 0 || Boolean(photoNotes[item.key]?.trim())
@@ -374,10 +379,6 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
     ?? categoriesWithContent[0];
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const activePhotos = activePhotoItem ? photos[activePhotoItem.key] : [];
-
-  useEffect(() => {
-    setLightboxIndex(null);
-  }, [resolvedPhotoCategory]);
 
   if (categoriesWithContent.length === 0) {
     return null;
@@ -406,7 +407,10 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
                 className={item.key === resolvedPhotoCategory ? "activeTab" : "tab"}
                 key={item.key}
                 type="button"
-                onClick={() => setActivePhotoCategory(item.key)}
+                onClick={() => {
+                  setActivePhotoCategory(item.key);
+                  setLightboxIndex(null);
+                }}
               >
                 {t(item.labelKey)}
                 {photos[item.key].length > 0 ? ` (${photos[item.key].length})` : ""}
@@ -424,14 +428,22 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
                   <div className="photoThumbGrid">
                     {photos[activePhotoItem.key].map((photo, index) => (
                       <figure className="photoThumbCard historyPhotoThumb" key={photo.id}>
-                        <button
-                          aria-label={photo.name}
-                          className="photoThumbOpenButton"
-                          type="button"
-                          onClick={() => setLightboxIndex(index)}
-                        >
-                          <img alt={photo.name} src={photo.dataUrl} />
-                        </button>
+                        {photo.dataUrl ? (
+                          <button
+                            aria-label={photo.name}
+                            className="photoThumbOpenButton"
+                            type="button"
+                            onClick={() => setLightboxIndex(index)}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element -- history photos use data URLs and signed URLs */}
+                            <img alt={photo.name} src={photo.dataUrl} />
+                          </button>
+                        ) : (
+                          <div className="photoThumbPlaceholder">
+                            <span>{t("pm.photoLoading")}</span>
+                            <span>{photo.name}</span>
+                          </div>
+                        )}
                         <figcaption>{photo.name}</figcaption>
                       </figure>
                     ))}
@@ -447,11 +459,15 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
 
       <PhotoLightbox
         activeIndex={lightboxIndex}
-        photos={activePhotos.map((photo) => ({
-          id: photo.id,
-          name: photo.name,
-          src: photo.dataUrl
-        }))}
+        photos={activePhotos.flatMap((photo) => (
+          photo.dataUrl
+            ? [{
+              id: photo.id,
+              name: photo.name,
+              src: photo.dataUrl
+            }]
+            : []
+        ))}
         onActiveIndexChange={setLightboxIndex}
         onClose={() => setLightboxIndex(null)}
       />
@@ -486,7 +502,6 @@ function HistoryChecklistDetails({
               block={block}
               blockIndex={blockIndex}
               group={group}
-              report={report}
               setTitle={set.title}
               workDetails={workDetails}
             />
@@ -501,14 +516,12 @@ function HistoryChecklistBlock({
   block,
   blockIndex,
   group,
-  report,
   setTitle,
   workDetails
 }: {
   block: SavedChecklistGroup["sets"][number]["blocks"][number];
   blockIndex: number;
   group: SavedChecklistGroup;
-  report: ReportRow;
   setTitle: string;
   workDetails?: PmWorkDetails;
 }) {

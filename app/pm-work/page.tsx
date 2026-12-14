@@ -16,7 +16,6 @@ import {
   Navigation,
   PenLine,
   Plus,
-  ReceiptText,
   RotateCcw,
   Save,
   Trash2,
@@ -87,6 +86,7 @@ import { useRegisterAppRefresh } from "@/lib/hooks/use-register-app-refresh";
 import { isAllOwners, resolveActiveOwner } from "@/lib/owner-filter";
 import { isDateLikeField } from "@/lib/date-input";
 import { formatDecimalInputValue, isDecimalLikeField } from "@/lib/decimal-input";
+import { resolvePmPhotoStateUrls } from "@/lib/pm-photo-resolve-urls";
 import {
   mergePhotoState,
   readPhotoFiles,
@@ -150,15 +150,6 @@ const emptyExpenses: Required<PmExpenseDetails> = {
   other: "",
   toll: ""
 };
-const expenseFields: { key: ExpenseKey; labelKey: string }[] = [
-  { key: "general", labelKey: "pm.generalExpense" },
-  { key: "lodging", labelKey: "pm.lodgingExpense" },
-  { key: "carRental", labelKey: "pm.carRentalExpense" },
-  { key: "fuel", labelKey: "pm.fuelExpense" },
-  { key: "toll", labelKey: "pm.tollExpense" },
-  { key: "other", labelKey: "pm.otherExpense" }
-];
-
 function mergePhotoNotes(value: PmWorkDetails["photoNotes"] | undefined): PhotoNotes {
   return {
     device: value?.device ?? "",
@@ -396,11 +387,7 @@ function PmWorkContent() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadSystemUsers();
-  }, [loadSystemUsers]);
-
-  useRegisterAppRefresh(loadSystemUsers);
+  useRegisterAppRefresh(loadSystemUsers, { runOnMount: true });
 
   const selectedSite = useMemo(
     () => {
@@ -464,7 +451,6 @@ function PmWorkContent() {
     ? `${statusParam === "backlog" ? t("dashboard.backlog") : t("pm.title")} · ${filteredSites.length} ${t("common.jobs")}`
     : `${t("pm.todayOnlySubtitle")} · ${todayDate}`;
   const isClient = useIsClient();
-  const pendingDetail = Boolean(jobIdParam || siteIdParam);
   const showDetailView = isClient && Boolean(selectedSite);
 
   return (
@@ -561,13 +547,14 @@ function DetailView({
   const radioValues = activeChecklist.radioValues;
   const [activeCheckNoteKey, setActiveCheckNoteKey] = useState("");
   const [checklistConfig, setChecklistConfig] = useState<PmChecklistConfig>(() => readChecklistConfigForSite(site, selectedContractIndex));
-  const [photos, setPhotos] = useState<PhotoState>(() => mergePhotoState(savedDetails?.photos));
+  const initialPhotos = useMemo(() => mergePhotoState(savedDetails?.photos), [savedDetails?.photos]);
+  const [photos, setPhotos] = useState<PhotoState>(initialPhotos);
   const [photoNotes, setPhotoNotes] = useState<PhotoNotes>(() => mergePhotoNotes(savedDetails?.photoNotes));
   const [photoPopupOpen, setPhotoPopupOpen] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState("");
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
   const [spareParts, setSpareParts] = useState<SparePart[]>(() => normalizeSpareParts(savedDetails?.spareParts));
-  const [expenses, setExpenses] = useState<Required<PmExpenseDetails>>(() => normalizeExpenses(savedDetails?.expenses));
+  const [expenses] = useState<Required<PmExpenseDetails>>(() => normalizeExpenses(savedDetails?.expenses));
   const [startTime, setStartTime] = useState(savedDetails?.startTime ?? site.startTime ?? site.visitTime);
   const [endTime, setEndTime] = useState(savedDetails?.endTime ?? site.endTime ?? "");
   const [inspector, setInspector] = useState(savedDetails?.inspector ?? site.owner);
@@ -621,6 +608,25 @@ function DetailView({
     ? `\u0e22\u0e31\u0e07\u0e02\u0e32\u0e14\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25 ${missingRequiredCount} \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23`
     : `${missingRequiredCount} required items remaining`;
   const saveSuccessMessage = lang === "th" ? "บันทึกข้อมูลงาน PM แล้ว" : "PM job saved.";
+
+  useEffect(() => {
+    let cancelled = false;
+    const needsSignedUrls = Object.values(initialPhotos).flat().some((photo) => photo.storagePath && !photo.dataUrl);
+
+    if (!needsSignedUrls) {
+      return;
+    }
+
+    void Promise.resolve().then(() => resolvePmPhotoStateUrls(initialPhotos)).then((resolved) => {
+      if (!cancelled) {
+        setPhotos(resolved);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPhotos]);
 
   useEffect(() => {
     const refreshConfig = () => setChecklistConfig(readChecklistConfigForSite(site, selectedContractIndex));
@@ -709,19 +715,55 @@ function DetailView({
     setPhotoUploadError("");
 
     try {
-      const nextPhotos = await readPhotoFiles(fileList);
+      const compressedPhotos = await readPhotoFiles(fileList);
 
-      if (nextPhotos.length === 0) {
+      if (compressedPhotos.length === 0) {
         setPhotoUploadError(lang === "th" ? "ไม่พบไฟล์รูปภาพที่รองรับ" : "No supported image files found.");
         return;
       }
 
+      const uploadedPhotos: import("@/lib/pm-data").PmStoredPhoto[] = [];
+
+      for (const [index, draft] of compressedPhotos.entries()) {
+        const response = await fetch("/api/pm-photos/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            jobId: site.jobId,
+            category: key,
+            clearOtherSiteHot: index === 0,
+            name: draft.name,
+            photoId: draft.id,
+            dataUrl: draft.dataUrl
+          })
+        });
+        const payload = await response.json() as {
+          message?: string;
+          photo?: import("@/lib/pm-data").PmStoredPhoto;
+        };
+
+        if (!response.ok || !payload.photo) {
+          throw new Error(payload.message ?? "Upload failed");
+        }
+
+        uploadedPhotos.push({
+          ...payload.photo,
+          dataUrl: draft.dataUrl
+        });
+      }
+
       setPhotos((current) => ({
         ...current,
-        [key]: [...current[key], ...nextPhotos]
+        [key]: [...current[key], ...uploadedPhotos]
       }));
-    } catch {
-      setPhotoUploadError(lang === "th" ? "อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่" : "Photo upload failed. Please try again.");
+    } catch (error) {
+      setPhotoUploadError(
+        error instanceof Error && error.message
+          ? error.message
+          : (lang === "th" ? "อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่" : "Photo upload failed. Please try again.")
+      );
     } finally {
       setIsUploadingPhotos(false);
     }
@@ -751,9 +793,6 @@ function DetailView({
   };
   const removeSparePart = (id: number) => {
     setSpareParts((current) => current.filter((part) => part.id !== id));
-  };
-  const updateExpense = (key: ExpenseKey, value: string) => {
-    setExpenses((current) => ({ ...current, [key]: value }));
   };
   const workDetailsSnapshot = useMemo(() => {
     const checklistByContractPayload = buildChecklistByContractPayload({
@@ -795,6 +834,7 @@ function DetailView({
     customerSignature,
     endTime,
     expenses,
+    finalStatus,
     inspector,
     inspectorSignature,
     lang,
@@ -1107,23 +1147,6 @@ function DetailView({
           </div>
         </section>
       </fieldset>
-      {/* 
-      <section className="card">
-        <h2><ReceiptText size={17} /> {t("pm.expenses")}</h2>
-        <div className="expenseGrid">
-          {expenseFields.map((field) => (
-            <label className="label" key={field.key}>
-              {t(field.labelKey)}
-              <input
-                className="field"
-                inputMode="decimal"
-                value={expenses[field.key]}
-                onChange={(event) => updateExpense(field.key, formatDecimalInputValue(event.target.value))}
-              />
-            </label>
-          ))}
-        </div>
-      </section> */}
 
       <section className="card">
         <h2><ClipboardCheck size={17} /> {t("pm.checklist")}</h2>
@@ -1154,7 +1177,6 @@ function DetailView({
                       block={block}
                       blockIndex={blockIndex}
                       groupKey={group.key}
-                      readOnly={readOnly}
                       resultPrefix={`${group.key}:${set.title}:${blockIndex}`}
                       setTitle={set.title}
                       site={site}
@@ -1401,14 +1423,22 @@ function PhotoEditorPage({
                 <div className="photoThumbGrid">
                   {photos[item.key].map((photo, index) => (
                     <figure className="photoThumbCard" key={photo.id}>
-                      <button
-                        aria-label={photo.name}
-                        className="photoThumbOpenButton"
-                        type="button"
-                        onClick={() => setLightbox({ category: item.key, index })}
-                      >
-                        <img alt={photo.name} src={photo.dataUrl} />
-                      </button>
+                      {photo.dataUrl ? (
+                        <button
+                          aria-label={photo.name}
+                          className="photoThumbOpenButton"
+                          type="button"
+                          onClick={() => setLightbox({ category: item.key, index })}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- PM photo thumbnails use data URLs and signed URLs */}
+                          <img alt={photo.name} src={photo.dataUrl} />
+                        </button>
+                      ) : (
+                        <div className="photoThumbPlaceholder">
+                          <span>{t("pm.photoLoading")}</span>
+                          <span>{photo.name}</span>
+                        </div>
+                      )}
                       <figcaption>{photo.name}</figcaption>
                       {readOnly ? null : (
                         <button
@@ -1440,11 +1470,15 @@ function PhotoEditorPage({
 
       <PhotoLightbox
         activeIndex={lightbox?.index ?? null}
-        photos={lightboxPhotos.map((photo) => ({
-          id: photo.id,
-          name: photo.name,
-          src: photo.dataUrl
-        }))}
+        photos={lightboxPhotos.flatMap((photo) => (
+          photo.dataUrl
+            ? [{
+              id: photo.id,
+              name: photo.name,
+              src: photo.dataUrl
+            }]
+            : []
+        ))}
         onActiveIndexChange={(index) => {
           setLightbox((current) => (current ? { ...current, index } : current));
         }}
@@ -1598,7 +1632,6 @@ function ChecklistBlockView({
   block,
   blockIndex,
   groupKey,
-  readOnly = false,
   resultPrefix,
   setTitle,
   site,
@@ -1616,7 +1649,6 @@ function ChecklistBlockView({
   block: ChecklistBlock;
   blockIndex: number;
   groupKey: PmChecklistKey;
-  readOnly?: boolean;
   resultPrefix: string;
   setTitle: string;
   site: SiteRecord;

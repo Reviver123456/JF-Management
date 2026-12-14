@@ -35,34 +35,6 @@ export function useOperationalReportExport({
     return prepareOfficeExportContentSync(raw);
   }, [printAreaRef]);
 
-  const openPrintDialog = useCallback((forPdfDownload: boolean) => {
-    const content = getExportContent();
-
-    if (!content) {
-      setExportHint(false);
-      setExportMessage(t("reports.exportEmpty"));
-      return false;
-    }
-
-    const didPrint = printReportPdf(content, fileStem);
-
-    if (!didPrint) {
-      setExportHint(false);
-      setExportMessage(t("reports.exportPrintFailed"));
-      return false;
-    }
-
-    if (forPdfDownload) {
-      setExportHint(true);
-      setExportMessage(t("reports.reportExportHint").replace("{title}", fileStem));
-    } else {
-      setExportHint(false);
-      setExportMessage("");
-    }
-
-    return true;
-  }, [fileStem, getExportContent, t]);
-
   const sendReportEmail = useCallback(async () => {
     if (disabled || isSendingEmail) {
       return;
@@ -100,7 +72,20 @@ export function useOperationalReportExport({
       setExportHint(false);
 
       if (downloadType === "pdf") {
-        openPrintDialog(true);
+        const content = getExportContent();
+
+        if (!content) {
+          setExportMessage(t("reports.exportEmpty"));
+          return;
+        }
+
+        if (!printReportPdf(content, fileStem)) {
+          setExportMessage(t("reports.exportPrintFailed"));
+          return;
+        }
+
+        setExportHint(true);
+        setExportMessage(t("reports.reportExportHint").replace("{title}", fileStem));
         return;
       }
 
@@ -125,7 +110,7 @@ export function useOperationalReportExport({
     } catch {
       setExportMessage(t("reports.exportDownloadFailed"));
     }
-  }, [disabled, fileStem, getExportContent, openPrintDialog, t]);
+  }, [disabled, fileStem, getExportContent, t]);
 
   const clearExportMessage = useCallback(() => {
     setExportMessage("");
