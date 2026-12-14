@@ -103,7 +103,7 @@ export function SiteLocationFields({
     <>
       <div className="siteLocationShareField">
         <label className="label">
-          {t("sites.googleMapsShareLink")}
+          {`${t("sites.googleMapsShareLink")} *`}
           <input
             className="field"
             placeholder={t("sites.googleMapsSharePlaceholder")}

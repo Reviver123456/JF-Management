@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Building2, ClipboardList, Hospital, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
+  getSiteContractAt,
   getSiteProjectName,
   type PmJobRecord,
   type ReportRow,
@@ -13,7 +14,9 @@ import {
 import { getChecklistListLabel } from "@/lib/pm-report-helpers";
 import { getVisitRoundText } from "@/lib/reports/pm-document/visit";
 import { CompanyContactFooter, TemplateHeader } from "@/components/reports/pm-document/report-layout";
-import { ReportStatusLabel } from "@/components/reports/pm-document/report-marks";export function CoverTemplatePage({
+import { ReportStatusLabel } from "@/components/reports/pm-document/report-marks";
+
+export function CoverTemplatePage({
   contractIndex,
   groups,
   pmJobs,
@@ -35,6 +38,9 @@ import { ReportStatusLabel } from "@/components/reports/pm-document/report-marks
   const customerSignature = row.workDetails?.customerSignature?.trim() || "";
   const projectName = getSiteProjectName(site, contractIndex) || row.site;
   const visitRoundText = getVisitRoundText(pmJobs, row, site, contractIndex);
+  const contractNumber = getSiteContractAt(site, contractIndex)?.contractNumber?.trim()
+    || site?.contract?.trim()
+    || "-";
 
   const summaryNote = row.workDetails?.summaryNote?.trim() ?? "";
 
@@ -43,8 +49,8 @@ import { ReportStatusLabel } from "@/components/reports/pm-document/report-marks
       <TemplateHeader heading="Preventive Maintenance" icon={Wrench} row={row} />
       <div className="coverMetaStrip">
         <div className="coverMetaField">
-          <span>วันที่</span>
-          <strong>{row.date}</strong>
+          <span>เลขที่สัญญา</span>
+          <strong>{contractNumber}</strong>
         </div>
         <div className="coverMetaField">
           <span>ครั้งที่</span>

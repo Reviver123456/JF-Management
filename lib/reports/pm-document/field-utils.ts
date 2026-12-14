@@ -148,6 +148,10 @@ export function getChecklistDetail({
   return details?.checkNotes?.[resultKey] ?? "";
 }
 
+function isEnvironmentLocationField(groupKey: string, label: string) {
+  return groupKey === "environment" && stripFieldColon(label).toLowerCase() === "location";
+}
+
 export function getFallbackFieldValue(label: string, row: ReportRow, site: SiteCatalogRecord | null) {
   const normalizedLabel = stripFieldColon(label).toLowerCase();
 
@@ -195,6 +199,10 @@ export function getReportFieldValue({
 
   if (field.value?.trim()) {
     return field.value;
+  }
+
+  if (isEnvironmentLocationField(groupKey, field.label)) {
+    return "";
   }
 
   return getFallbackFieldValue(field.label, row, site);

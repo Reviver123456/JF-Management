@@ -4,12 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Plus, Trash2, UserRound, X } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
 import { AppSelect } from "@/components/AppSelect";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import { TimePicker } from "@/components/TimePicker";
 import { AlertPopup, FeedbackPopups } from "@/components/AppPopup";
 import type { SystemUser } from "@/lib/auth/system-users";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useUi, type Lang } from "@/lib/i18n";
 import {
+  canEditPmJob,
   filterPmJobsByParticipant,
   filterSitesByOwner,
   getDateString,
@@ -141,6 +143,10 @@ export default function SchedulePage() {
     () => sites.filter((site) => !allPlannedSiteIds.has(site.id)),
     [allPlannedSiteIds, sites]
   );
+  const ownUnplannedSites = useMemo(
+    () => filterSitesByOwner(data.siteCatalog, userName).filter((site) => !allPlannedSiteIds.has(site.id)),
+    [allPlannedSiteIds, data.siteCatalog, userName]
+  );
   const allUnplannedSites = useMemo(
     () => data.siteCatalog.filter((site) => !allPlannedSiteIds.has(site.id)),
     [allPlannedSiteIds, data.siteCatalog]
@@ -213,6 +219,13 @@ export default function SchedulePage() {
 
   const openEditPlan = (job: DisplayPlanJob) => {
     if (job.date < todayDate) {
+      setViewingJob(job);
+      return;
+    }
+
+    const site = data.siteCatalog.find((entry) => entry.id === job.siteId);
+
+    if (site && !canEditPmJob(site.owner, userName)) {
       setViewingJob(job);
       return;
     }
@@ -317,11 +330,11 @@ export default function SchedulePage() {
 
         {addingDate ? (
           <AddPlanModal
-            allSites={allUnplannedSites}
+            allSites={includeSiteInOptions(allUnplannedSites, data.siteCatalog, addingDate.siteId ?? "")}
             day={addingDate.day}
             initialSiteId={addingDate.siteId}
             yearMonth={addingDate.yearMonth}
-            sites={unplannedSites}
+            sites={includeSiteInOptions(ownUnplannedSites, data.siteCatalog, addingDate.siteId ?? "")}
             systemUsers={systemUsers}
             onClose={() => setAddingDate(null)}
             onSubmit={(siteId, time, followers, startDate, endDate) => addPlan({
@@ -342,7 +355,7 @@ export default function SchedulePage() {
             initialTime={editingJob.time}
             mode="edit"
             yearMonth={editingJob.date.slice(0, 7)}
-            sites={includeSiteInOptions(unplannedSites, data.siteCatalog, editingJob.siteId)}
+            sites={includeSiteInOptions(ownUnplannedSites, data.siteCatalog, editingJob.siteId)}
             systemUsers={systemUsers}
             deleting={deletingJobId === editingJob.id}
             onClose={() => setEditingJob(null)}
@@ -591,9 +604,6 @@ function AddPlanModal({
 }) {
   const { lang, t } = useUi();
   const initialDate = `${yearMonth}-${String(day).padStart(2, "0")}`;
-  const todayDate = getDateString();
-  const firstDate = todayDate.startsWith(yearMonth) ? todayDate : `${yearMonth}-01`;
-  const lastDate = getMonthLastDate(yearMonth);
   const [showAllSitesInModal, setShowAllSitesInModal] = useState(false);
   const availableSites = showAllSitesInModal ? allSites : sites;
   const [siteId, setSiteId] = useState(initialSiteId ?? sites[0]?.id ?? "");
@@ -633,10 +643,21 @@ function AddPlanModal({
   const updateStartDate = (value: string) => {
     setStartDate(value);
 
-    if (endDate < value) {
+    if (!value) {
+      setEndDate("");
+      return;
+    }
+
+    if (!endDate || endDate < value) {
       setEndDate(value);
     }
   };
+
+  useEffect(() => {
+    const pool = showAllSitesInModal ? allSites : sites;
+
+    setSiteId((current) => (pool.some((site) => site.id === current) ? current : pool[0]?.id ?? ""));
+  }, [allSites, showAllSitesInModal, sites]);
 
   return (
     <div className="scheduleEditorPage">
@@ -686,30 +707,15 @@ function AddPlanModal({
               ))}
             </AppSelect>
           </label>
-          <div className="scheduleDateRange">
-            <label className="label">
-              {t("schedule.startDate")}
-              <input
-                className="field"
-                type="date"
-                value={startDate}
-                min={firstDate}
-                max={lastDate}
-                onChange={(event) => updateStartDate(event.target.value)}
-              />
-            </label>
-            <label className="label">
-              {t("schedule.endDate")}
-              <input
-                className="field"
-                type="date"
-                value={endDate}
-                min={startDate}
-                max={lastDate}
-                onChange={(event) => setEndDate(event.target.value)}
-              />
-            </label>
-          </div>
+          <label className="label scheduleDateRangeField">
+            <span>{t("common.dateRange")}</span>
+            <DateRangePicker
+              endDate={endDate}
+              startDate={startDate}
+              onEndDateChange={setEndDate}
+              onStartDateChange={updateStartDate}
+            />
+          </label>
           <label className="label">
             {t("fields.operationTime")}
             <TimePicker value={time} onChange={setTime} />
@@ -789,13 +795,6 @@ function shiftYearMonth(yearMonth: string, direction: -1 | 1) {
   const nextDate = new Date(Date.UTC(year, monthIndex + direction, 1));
 
   return `${nextDate.getUTCFullYear()}-${String(nextDate.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function getMonthLastDate(yearMonth: string) {
-  const { monthIndex, year } = parseYearMonth(yearMonth);
-  const dayCount = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-
-  return `${yearMonth}-${String(dayCount).padStart(2, "0")}`;
 }
 
 function includeSiteInOptions(options: SiteCatalogRecord[], catalog: SiteCatalogRecord[], siteId: string) {

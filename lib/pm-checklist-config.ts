@@ -35,6 +35,19 @@ export const defaultPmChecklistConfig: PmChecklistConfig = {
   selectedItems: {}
 };
 
+export function emptySiteChecklistConfig(): PmChecklistConfig {
+  return normalizeConfig({
+    customItems: {},
+    customItemsBySection: {},
+    diagMonitorCounts: {},
+    itemLabelsBySection: {},
+    removedDefaultItemsBySection: {},
+    selectedTabs: [],
+    setCounts: { ...defaultPmChecklistConfig.setCounts },
+    selectedItems: Object.fromEntries(pmChecklistKeys.map((key) => [key, []]))
+  });
+}
+
 function normalizeConfig(value: Partial<PmChecklistConfig> | undefined): PmChecklistConfig {
   const selectedTabs = value?.selectedTabs
     ? pmChecklistKeys.filter((key) => value.selectedTabs?.includes(key)) as PmChecklistKey[]

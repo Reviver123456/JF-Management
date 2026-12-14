@@ -246,6 +246,7 @@ export type PmJobRecord = {
 
 export type SiteRecord = SiteCatalogRecord & {
   jobId: string;
+  jobParticipant?: string;
   status: WorkStatus;
   pmCycle: string;
   visitDate: string;
@@ -489,6 +490,61 @@ export function filterPmJobsByParticipant(pmJobs: PmJobRecord[], siteCatalog: Si
   );
 
   return pmJobs.filter((job) => ownedSiteIds.has(job.siteId) || normalizeOwnerName(job.owner) === normalizedOwner);
+}
+
+export function canEditPmJob(siteOwner: string, userName: string | null | undefined) {
+  const normalizedUser = normalizeOwnerName(userName);
+
+  if (!normalizedUser) {
+    return false;
+  }
+
+  return normalizeOwnerName(siteOwner) === normalizedUser;
+}
+
+export function isPmJobFollower(siteOwner: string, userName: string | null | undefined, participantJobs: PmJobRecord[] = []) {
+  const normalizedUser = normalizeOwnerName(userName);
+
+  if (!normalizedUser || canEditPmJob(siteOwner, userName)) {
+    return false;
+  }
+
+  return participantJobs.some((job) => normalizeOwnerName(job.owner) === normalizedUser);
+}
+
+export function resolveSiteRecordForParticipant(
+  site: SiteRecord,
+  pmJobs: PmJobRecord[],
+  participantName: string | null | undefined
+) {
+  const normalizedParticipant = normalizeOwnerName(participantName);
+
+  if (!normalizedParticipant) {
+    return site;
+  }
+
+  const participantJob = pmJobs.find((job) => (
+    job.siteId === site.id
+    && job.visitDate === site.visitDate
+    && job.visitTime === site.visitTime
+    && normalizeOwnerName(job.owner) === normalizedParticipant
+  ));
+
+  if (!participantJob) {
+    return site;
+  }
+
+  return {
+    ...site,
+    jobId: participantJob.id,
+    jobParticipant: participantJob.owner,
+    status: participantJob.status,
+    pmCycle: participantJob.pmCycle,
+    startTime: participantJob.startTime,
+    endTime: participantJob.endTime,
+    workDetails: participantJob.workDetails ?? site.workDetails,
+    result: participantJob.result ?? site.result
+  };
 }
 
 export function getPmJobKey(job: Pick<PmJobRecord, "siteId" | "visitDate" | "visitTime">) {

@@ -19,6 +19,7 @@ import {
 import { AppShell, PageTitle, SearchControl } from "@/components/AppShell";
 import { SiteLocationFields } from "@/components/SiteLocationPicker";
 import { AppSelect } from "@/components/AppSelect";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import { FormDateInput } from "@/components/FormDateInput";
 import { AlertPopup, FeedbackPopups, type AlertTone } from "@/components/AppPopup";
 import { Pagination } from "@/components/Pagination";
@@ -29,12 +30,14 @@ import { localizeLabel } from "@/lib/localize-label";
 import { paginate } from "@/lib/pagination";
 import {
   defaultPmChecklistConfig,
+  emptySiteChecklistConfig,
   normalizePmChecklistConfig,
   readSitePmChecklistConfig,
   type PmChecklistConfig,
   type PmChecklistKey,
   writeSitePmChecklistConfig
 } from "@/lib/pm-checklist-config";
+import { validateSiteForm } from "@/lib/site-form-validation";
 import {
   checklistTabs,
   diagChecks,
@@ -67,6 +70,7 @@ import {
   resolveActiveOwner
 } from "@/lib/owner-filter";
 import { syncContractDetailsPmScores } from "@/lib/site-pm-score";
+import { mergeProvinceOptions } from "@/lib/thai-provinces";
 import {
   emptySiteContactEntry,
   normalizeSiteContactList,
@@ -253,6 +257,31 @@ function defaultContractChecklistConfig() {
   return normalizePmChecklistConfig(defaultPmChecklistConfig);
 }
 
+function newContractSlotChecklistConfig(mode: "add" | "edit") {
+  return mode === "add" ? emptySiteChecklistConfig() : defaultContractChecklistConfig();
+}
+
+function resolveModalChecklistConfig(
+  mode: "add" | "edit",
+  siteId: string,
+  contractDetails: SiteContractDetails,
+  contractNumber: string,
+  contractIndex: number
+) {
+  if (mode === "add") {
+    const contracts = normalizeContractItems(contractNumber, contractDetails);
+    const contractConfig = contracts[contractIndex]?.checklistConfig;
+
+    if (contractConfig) {
+      return normalizePmChecklistConfig(contractConfig);
+    }
+
+    return emptySiteChecklistConfig();
+  }
+
+  return readContractChecklistConfig(siteId, contractDetails, contractNumber, contractIndex);
+}
+
 function buildChecklistConfig({
   customChecklistItemsBySection,
   diagMonitorCounts,
@@ -311,6 +340,7 @@ export default function SitesPage() {
   const ownerParam = useOwnerFromUrl();
   const sites = data.siteCatalog;
   const regions = data.regions;
+  const provinces = data.provinces;
   const [systemUsers, setSystemUsers] = useState<SystemUser[]>([]);
   const [usersError, setUsersError] = useState("");
   const [modalSite, setModalSite] = useState<SiteCatalogRecord | null>(null);
@@ -440,6 +470,7 @@ export default function SitesPage() {
             key={modalMode === "add" ? "site-modal-add" : `site-modal-${modalSite.id}`}
             mode={modalMode}
             site={modalSite}
+            provinces={provinces}
             regions={regions}
             systemUsers={systemUsers}
             onClose={() => setModalSite(null)}
@@ -531,6 +562,7 @@ export default function SitesPage() {
 function SiteModal({
   mode,
   site,
+  provinces,
   regions,
   systemUsers,
   onClose,
@@ -539,6 +571,7 @@ function SiteModal({
 }: {
   mode: "add" | "edit";
   site: SiteCatalogRecord;
+  provinces: string[];
   regions: string[];
   systemUsers: SystemUser[];
   onClose: () => void;
@@ -568,7 +601,7 @@ function SiteModal({
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const initialChecklistConfig = mode === "add"
-    ? defaultContractChecklistConfig()
+    ? emptySiteChecklistConfig()
     : readContractChecklistConfig(site.id, site.contractDetails ?? {}, site.contract, 0);
   const [selectedInspectionTabs, setSelectedInspectionTabs] = useState<InspectionTab[]>(() => initialChecklistConfig.selectedTabs);
   const [inspectionSetCounts, setInspectionSetCounts] = useState(() => initialChecklistConfig.setCounts);
@@ -631,7 +664,7 @@ function SiteModal({
       index === selectedContractIndex ? { ...contract, checklistConfig: currentChecklistConfig } : contract
     ));
     const nextContracts = Array.from({ length: nextCount }, (_, index) => (
-      currentContracts[index] ?? { ...emptyContractItem(), checklistConfig: defaultContractChecklistConfig() }
+      currentContracts[index] ?? { ...emptyContractItem(), checklistConfig: newContractSlotChecklistConfig(mode) }
     ));
     const nextSelectedContractIndex = Math.min(selectedContractIndex, nextCount - 1);
     const nextContractDetails = writeContractDetailsRoot(contractDetails, nextContracts);
@@ -639,8 +672,8 @@ function SiteModal({
     setContractDetails(nextContractDetails);
     setContractNumber(nextContracts[0]?.contractNumber ?? "");
     setSelectedContractIndex(nextSelectedContractIndex);
-    applyChecklistConfig(readContractChecklistConfig(site.id, nextContractDetails, nextContracts[0]?.contractNumber ?? "", nextSelectedContractIndex));
-  }, [applyChecklistConfig, contractDetails, contractNumber, getCurrentChecklistConfig, selectedContractIndex, site.id]);
+    applyChecklistConfig(resolveModalChecklistConfig(mode, site.id, nextContractDetails, nextContracts[0]?.contractNumber ?? "", nextSelectedContractIndex));
+  }, [applyChecklistConfig, contractDetails, contractNumber, getCurrentChecklistConfig, mode, selectedContractIndex, site.id]);
 
   const updateSelectedContract = useCallback((updates: Partial<SiteContractItem>) => {
     const currentChecklistConfig = getCurrentChecklistConfig();
@@ -664,7 +697,7 @@ function SiteModal({
       index === selectedContractIndex ? { ...contract, checklistConfig: currentChecklistConfig } : contract
     ));
     const nextContractDetails = writeContractDetailsRoot(contractDetails, nextContracts);
-    const nextChecklistConfig = readContractChecklistConfig(site.id, nextContractDetails, nextContracts[0]?.contractNumber ?? contractNumber, boundedNextIndex);
+    const nextChecklistConfig = resolveModalChecklistConfig(mode, site.id, nextContractDetails, nextContracts[0]?.contractNumber ?? contractNumber, boundedNextIndex);
 
     setContractDetails(nextContractDetails);
     setSelectedContractIndex(boundedNextIndex);
@@ -674,7 +707,21 @@ function SiteModal({
         ? current
         : "contract"
     ));
-  }, [applyChecklistConfig, contractCount, contractDetails, contractNumber, getCurrentChecklistConfig, selectedContractIndex, site.id]);
+  }, [applyChecklistConfig, contractCount, contractDetails, contractNumber, getCurrentChecklistConfig, mode, selectedContractIndex, site.id]);
+
+  const formatValidationError = useCallback((failure: Extract<ReturnType<typeof validateSiteForm>, { ok: false }>) => {
+    let fieldLabel = t(failure.fieldLabelKey as "fields.siteName");
+
+    if (failure.contactIndex !== undefined) {
+      fieldLabel = `${t("sites.contactSetTitle").replace("{n}", String(failure.contactIndex + 1))}: ${fieldLabel}`;
+    }
+
+    if (failure.contractIndex !== undefined) {
+      fieldLabel = `${t("sites.contractAt").replace("{n}", String(failure.contractIndex + 1))}: ${fieldLabel}`;
+    }
+
+    return t("sites.validationField").replace("{field}", fieldLabel);
+  }, [t]);
 
   const toggleInspectionTab = useCallback((tabId: InspectionTab, checked: boolean) => {
     setSelectedInspectionTabs((current) => {
@@ -882,9 +929,27 @@ function SiteModal({
 
     try {
       const currentChecklistConfig = getCurrentChecklistConfig();
-      const contractsWithChecklistConfig = normalizeContractItems(contractNumber, contractDetails).map((contract, index) => (
+      const currentContracts = normalizeContractItems(contractNumber, contractDetails).map((contract, index) => (
         index === selectedContractIndex ? { ...contract, checklistConfig: currentChecklistConfig } : contract
       ));
+      const validation = validateSiteForm({
+        siteName,
+        province,
+        region,
+        owner: selectedOwner,
+        siteLocation,
+        contacts,
+        contracts: currentContracts
+      });
+
+      if (!validation.ok) {
+        setSaveErrorTitle(t("sites.validationRequiredTitle"));
+        setSaveError(formatValidationError(validation));
+        setActiveTab(validation.tab);
+        return;
+      }
+
+      const contractsWithChecklistConfig = currentContracts;
       const normalizedContracts = contractsWithChecklistConfig.map((contract) => {
         const pmCycle = contract.pmCycle ?? "ครึ่งปี";
         const visitCount = getVisitCountForPmCycle(pmCycle);
@@ -993,6 +1058,7 @@ function SiteModal({
             contacts={contacts}
             contractCount={contractCount}
             province={province}
+            provinceOptions={provinces}
             region={region}
             regions={regions}
             selectedOwner={selectedOwner}
@@ -1036,7 +1102,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, provinces, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">
@@ -1277,6 +1343,7 @@ function CustomerTab({
   contacts,
   contractCount,
   province,
+  provinceOptions,
   region,
   regions,
   selectedOwner,
@@ -1295,6 +1362,7 @@ function CustomerTab({
   contacts: SiteContactEntry[];
   contractCount: number;
   province: string;
+  provinceOptions: string[];
   region: string;
   regions: string[];
   selectedOwner: string;
@@ -1312,6 +1380,10 @@ function CustomerTab({
 }) {
   const { t } = useUi();
   const ownerExists = systemUsers.some((user) => user.name === selectedOwner);
+  const provinces = useMemo(
+    () => mergeProvinceOptions(provinceOptions),
+    [provinceOptions]
+  );
 
   return (
     <div className="tabPane">
@@ -1333,22 +1405,22 @@ function CustomerTab({
             ) : null}
             <div className="formGrid">
               <Field
-                label={t("fields.contactName")}
+                label={`${t("fields.contactName")} *`}
                 value={contact.name}
                 onChange={(value) => onContactChange(index, { name: value })}
               />
               <Field
-                label={t("fields.department")}
+                label={`${t("fields.department")} *`}
                 value={contact.department}
                 onChange={(value) => onContactChange(index, { department: value })}
               />
               <Field
-                label={t("fields.phone")}
+                label={`${t("fields.phone")} *`}
                 value={contact.phone}
                 onChange={(value) => onContactChange(index, { phone: value })}
               />
               <Field
-                label={t("fields.email")}
+                label={`${t("fields.email")} *`}
                 value={contact.email}
                 onChange={(value) => onContactChange(index, { email: value })}
               />
@@ -1362,7 +1434,7 @@ function CustomerTab({
           </button>
         </div>
         <label className="label">
-          {t("sites.contractCount")}
+          {`${t("sites.contractCount")} *`}
           <input
             className="field"
             type="number"
@@ -1379,9 +1451,18 @@ function CustomerTab({
             }}
           />
         </label>
-        <Field label={t("common.province")} value={province} onChange={onProvinceChange} />
         <label className="label">
-          {t("fields.regionArea")}
+          {`${t("common.province")} *`}
+          <SearchableSelect
+            emptyMessage={t("sites.noProvinceFound")}
+            options={provinces}
+            placeholder={t("sites.searchProvince")}
+            value={province}
+            onChange={onProvinceChange}
+          />
+        </label>
+        <label className="label">
+          {`${t("fields.regionArea")} *`}
           <AppSelect className="select" value={region} onChange={(event) => onRegionChange(event.target.value)}>
             <option value="">{t("fields.selectRegion")}</option>
             {regions.map((regionOption) => (
@@ -1390,7 +1471,7 @@ function CustomerTab({
           </AppSelect>
         </label>
         <label className="label">
-          {t("fields.siteOwner")}
+          {`${t("fields.siteOwner")} *`}
           <AppSelect className="select" firstNameOnly value={ownerExists ? selectedOwner : ""} onChange={(event) => onOwnerChange(event.target.value)}>
             <option value="" disabled>{t("fields.siteOwner")}</option>
             {systemUsers.map((user) => (
@@ -1468,7 +1549,7 @@ function ContractTab({
           </AppSelect>
         </label>
         <label className="label">
-          {t("fields.pmCycle")}
+          {`${t("fields.pmCycle")} *`}
           <AppSelect
             className="select"
             value={selectedPmCycle}
@@ -1480,19 +1561,19 @@ function ContractTab({
           </AppSelect>
         </label>
         <label className="label">
-          {t("fields.contractNumber")}
+          {`${t("fields.contractNumber")} *`}
           <input className="field" value={contract.contractNumber ?? ""} placeholder={t("fields.contractNumber")} onChange={(event) => updateContractDetails("contractNumber", event.target.value)} />
         </label>
         <label className="label">
-          ชื่อโครงการ
-          <input className="field" value={contract.projectName ?? ""} placeholder="ชื่อโครงการ" onChange={(event) => updateContractDetails("projectName", event.target.value)} />
+          {`${t("fields.projectName")} *`}
+          <input className="field" value={contract.projectName ?? ""} placeholder={t("fields.projectName")} onChange={(event) => updateContractDetails("projectName", event.target.value)} />
         </label>
         {/* <label className="label">
           {t("fields.visitCount")}
           <input className="field" min={0} max={12} readOnly type="number" value={visitLimit || ""} placeholder={t("fields.visitCount")} />
         </label> */}
         <label className="label">
-          {t("fields.contractStartDate")}
+          {`${t("fields.contractStartDate")} *`}
           <FormDateInput
             aria-label={t("fields.contractStartDate")}
             value={contractStartDate}
@@ -1500,7 +1581,7 @@ function ContractTab({
           />
         </label>
         <label className="label">
-          {t("fields.contractEndDate")}
+          {`${t("fields.contractEndDate")} *`}
           <FormDateInput
             aria-label={t("fields.contractEndDate")}
             value={contractEndDate}
@@ -1511,7 +1592,7 @@ function ContractTab({
 
       <section className="sectionCard">
         <div className="sectionTitleRow">
-          <h3>{t("sites.visitMonths")}</h3>
+          <h3>{`${t("sites.visitMonths")} *`}</h3>
           <span>{visitLimitLabel}</span>
         </div>
         <AppSelect className="select" value="" disabled={!canAddVisitMonth} onChange={(event) => addVisitMonth(event.target.value)}>
@@ -1549,7 +1630,7 @@ function ContractTab({
       </label>
 
       <label className="label">
-        {t("fields.operatingSystem")}
+        {`${t("fields.operatingSystem")} *`}
         <AppSelect
           className="select"
           value={contract.operatingSystem ?? ""}

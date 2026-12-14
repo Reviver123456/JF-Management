@@ -182,12 +182,25 @@ export function ReportInfoGrid({
 }) {
   const fieldValue = (label: string) => fields.find((field) => field.label === label)?.value ?? "";
   const orderedFieldLabels = getReportInfoFieldOrder(groupKey, fields);
-  const displayFields = orderedFieldLabels.map((label) => ({
-    label,
-    value: label === "Customer Name"
-      ? fieldValue("Customer Name") || getFallbackFieldValue("Customer Name", row, site)
-      : fieldValue(label) || getFallbackFieldValue(label, row, site)
-  }));
+  const displayFields = orderedFieldLabels.map((label) => {
+    const savedValue = fieldValue(label);
+
+    if (groupKey === "environment" && label === "Location") {
+      return { label, value: savedValue };
+    }
+
+    if (label === "Customer Name") {
+      return {
+        label,
+        value: savedValue || getFallbackFieldValue("Customer Name", row, site)
+      };
+    }
+
+    return {
+      label,
+      value: savedValue || getFallbackFieldValue(label, row, site)
+    };
+  });
 
   if (groupKey === "environment") {
     const customerName = displayFields.find((field) => field.label === "Customer Name")?.value ?? "";

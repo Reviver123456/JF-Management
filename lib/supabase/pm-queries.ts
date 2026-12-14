@@ -1,4 +1,4 @@
-import { buildPmAppData, formatVisitTime, type PmJobRecord, type PmWorkDetails, type SiteCatalogRecord, type SiteContractDetails, type SiteRecord } from "@/lib/pm-data";
+import { buildPmAppData, formatVisitTime, normalizeOwnerName, type PmJobRecord, type PmWorkDetails, type SiteCatalogRecord, type SiteContractDetails, type SiteRecord } from "@/lib/pm-data";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -73,6 +73,7 @@ function toSiteRecord(row: PmJobWithSiteRow): SiteRecord | null {
   return {
     ...site,
     jobId: row.id,
+    jobParticipant: row.owner,
     status: row.status,
     pmCycle: row.pm_cycle,
     visitDate: row.visit_date,
@@ -86,17 +87,21 @@ function toSiteRecord(row: PmJobWithSiteRow): SiteRecord | null {
 }
 
 function uniqueSiteRecords(sites: SiteRecord[]) {
-  const seenSites = new Set<string>();
+  const groupedSites = new Map<string, SiteRecord[]>();
 
-  return sites.filter((site) => {
+  sites.forEach((site) => {
     const key = `${site.id}:${site.visitDate}:${site.visitTime}`;
+    const currentSites = groupedSites.get(key) ?? [];
+    currentSites.push(site);
+    groupedSites.set(key, currentSites);
+  });
 
-    if (seenSites.has(key)) {
-      return false;
-    }
+  return Array.from(groupedSites.values()).map((entries) => {
+    const preferredSiteOwnerRow = entries.find((entry) => (
+      normalizeOwnerName(entry.jobParticipant) === normalizeOwnerName(entry.owner)
+    ));
 
-    seenSites.add(key);
-    return true;
+    return preferredSiteOwnerRow ?? entries[0];
   });
 }
 

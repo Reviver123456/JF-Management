@@ -30,6 +30,7 @@ import { AppSelect } from "@/components/AppSelect";
 import { TimePicker } from "@/components/TimePicker";
 import { FormDateInput } from "@/components/FormDateInput";
 import { FeedbackPopups } from "@/components/AppPopup";
+import { PhotoLightbox } from "@/components/PhotoLightbox";
 import type { SystemUser } from "@/lib/auth/system-users";
 import { useUi, type Lang } from "@/lib/i18n";
 import { localizeLabel } from "@/lib/localize-label";
@@ -54,6 +55,7 @@ import {
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import {
   emptyPmContractChecklistData,
+  canEditPmJob,
   filterPmJobsByParticipant,
   getContractCount,
   getDateString,
@@ -65,6 +67,7 @@ import {
   getSiteRecordJobKey,
   getUniquePmJobs,
   getVisitRoundForJob,
+  resolveSiteRecordForParticipant,
   getWorkSiteByJobId,
   getWorkSiteBySiteId,
   getWorkSitesByDate,
@@ -311,7 +314,7 @@ function getMissingRequiredCount({
         if (block.type === "fields") {
           block.fields.forEach((field) => {
             const key = fieldKey(group.key, set.title, blockIndex, field.label);
-            const value = fieldValues[key] ?? resolveFieldValue(field, site) ?? "";
+            const value = fieldValues[key] ?? resolveFieldValue(field, site, group.key) ?? "";
             if (!value.trim()) {
               missingCount += 1;
             }
@@ -366,7 +369,9 @@ function PmWorkContent() {
       : filterPmJobsByParticipant(data.pmJobs, data.siteCatalog, activeOwner));
     const visibleJobKeys = new Set(visibleJobs.map((job) => `${job.siteId}:${job.visitDate}:${job.visitTime}`));
 
-    return data.sites.filter((site) => visibleJobKeys.has(getSiteRecordJobKey(site)));
+    return data.sites
+      .filter((site) => visibleJobKeys.has(getSiteRecordJobKey(site)))
+      .map((site) => resolveSiteRecordForParticipant(site, data.pmJobs, userName));
   }, [data.pmJobs, data.siteCatalog, data.sites, ownerParam, userName]);
 
   const [activeTab, setActiveTab] = useState<PmChecklistKey>("synapse");
@@ -411,14 +416,25 @@ function PmWorkContent() {
         }
 
         const sourceJob = data.pmJobs.find((job) => job.id === jobIdParam);
-        return sourceJob
-          ? visibleSites.find((site) => site.id === sourceJob.siteId && site.visitDate === sourceJob.visitDate && site.visitTime === sourceJob.visitTime) ?? null
+
+        if (!sourceJob) {
+          return null;
+        }
+
+        const matchedSite = visibleSites.find((site) => (
+          site.id === sourceJob.siteId
+          && site.visitDate === sourceJob.visitDate
+          && site.visitTime === sourceJob.visitTime
+        ));
+
+        return matchedSite
+          ? resolveSiteRecordForParticipant(matchedSite, data.pmJobs, userName)
           : null;
       }
 
       return siteIdParam ? getWorkSiteBySiteId(visibleSites, siteIdParam) : null;
     },
-    [data.pmJobs, jobIdParam, visibleSites, siteIdParam]
+    [data.pmJobs, jobIdParam, userName, visibleSites, siteIdParam]
   );
 
   const listQuery = showAllJobs
@@ -467,6 +483,7 @@ function PmWorkContent() {
             systemUsers={systemUsers}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
+            userName={userName}
             userSignature={userSignature}
             onBack={closeDetail}
             onSaved={reload}
@@ -507,6 +524,7 @@ function DetailView({
   systemUsers,
   activeTab,
   setActiveTab,
+  userName,
   userSignature,
   onBack,
   onSaved
@@ -516,11 +534,13 @@ function DetailView({
   systemUsers: SystemUser[];
   activeTab: PmChecklistKey;
   setActiveTab: (value: PmChecklistKey) => void;
+  userName: string;
   userSignature: string;
   onBack: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { lang, t } = useUi();
+  const readOnly = !canEditPmJob(site.owner, userName);
   const status = statusMeta[site.status];
   const savedDetails = site.workDetails;
   const pmOrderNo = getPmOrderNoFromWorkDetails(savedDetails);
@@ -846,7 +866,7 @@ function DetailView({
   }, [site.jobId]);
 
   useEffect(() => {
-    if (draftFingerprint === lastSavedDraftRef.current) {
+    if (readOnly || draftFingerprint === lastSavedDraftRef.current) {
       return;
     }
 
@@ -862,9 +882,13 @@ function DetailView({
         autosaveTimeoutRef.current = null;
       }
     };
-  }, [buildWorkDetails, draftFingerprint, persistDraft]);
+  }, [buildWorkDetails, draftFingerprint, persistDraft, readOnly]);
 
   useEffect(() => () => {
+    if (readOnly) {
+      return;
+    }
+
     if (autosaveTimeoutRef.current) {
       clearTimeout(autosaveTimeoutRef.current);
     }
@@ -889,7 +913,7 @@ function DetailView({
       }),
       keepalive: true
     });
-  }, [site.jobId]);
+  }, [readOnly, site.jobId]);
 
   const flushAutosave = useCallback(async () => {
     if (autosaveTimeoutRef.current) {
@@ -906,6 +930,11 @@ function DetailView({
   }, [buildWorkDetails, draftFingerprint, persistDraft]);
 
   const handleBack = async () => {
+    if (readOnly) {
+      onBack();
+      return;
+    }
+
     try {
       await flushAutosave();
       await onSaved();
@@ -976,6 +1005,7 @@ function DetailView({
         isUploading={isUploadingPhotos}
         photoNotes={photoNotes}
         photos={photos}
+        readOnly={readOnly}
         uploadError={photoUploadError}
         onAddPhotoFiles={addPhotoFiles}
         onClose={() => setPhotoPopupOpen(false)}
@@ -985,8 +1015,13 @@ function DetailView({
     );
   }
 
+  const contractPmScore = selectedContract.pmScore;
+  const contractPmScoreBreakdownLabel = selectedContract.pmScoreBreakdown
+    ? `${selectedContract.pmScoreBreakdown.total} (${selectedContract.pmScoreBreakdown.operatingSystem})`
+    : "";
+
   return (
-    <div className="detailPage">
+    <div className={`detailPage${readOnly ? " detailPageReadOnly" : ""}`}>
       <FeedbackPopups
         alertMessage={saveError || saveSuccess}
         alertTitle={saveSuccess ? t("feedback.saveSuccess") : saveError ? t("feedback.saveFailed") : undefined}
@@ -1010,6 +1045,10 @@ function DetailView({
         <span className={`statusPill ${status.className}`}>{t(statusLabelKeys[site.status])}</span>
       </div>
 
+      {readOnly ? (
+        <p className="followerReadOnlyBanner" role="status">{t("pm.followerReadOnly")}</p>
+      ) : null}
+
       <section className="card">
         <h2><Wrench size={17} /> {t("pm.siteInfo")}</h2>
         <div className="infoGrid">
@@ -1020,6 +1059,10 @@ function DetailView({
           <Info label={t("common.owner")} value={site.owner} />
           <Info label={t("pm.pmCycle")} value={localizeLabel(displayPmCycle, lang)} />
           <Info label={t("history.visitRound")} value={`${visitRound}/${visitTotal || "-"}`} />
+          <Info label={t("fields.date")} value={site.visitDate} />
+          <Info label={t("fields.operationTime")} value={site.visitTime} />
+          {contractPmScore != null ? <Info label={t("pm.pmScore")} value={String(contractPmScore)} /> : null}
+          {contractPmScoreBreakdownLabel && contractPmScore == null ? <Info label={t("pm.pmScore")} value={contractPmScoreBreakdownLabel} /> : null}
         </div>
         <button
           className="button subtle"
@@ -1033,29 +1076,31 @@ function DetailView({
         </button>
       </section>
 
-      <section className="card">
-        <h2><Clock3 size={17} /> {t("pm.workTime")}</h2>
-        <div className="formGrid">
-          <label className={startTime.trim() ? "label" : "label missingRequired"}>
-            <RequiredLabel label={t("fields.startTime")} required={!startTime.trim()} />
-            <TimePicker value={startTime} onChange={setStartTime} />
-          </label>
-          <label className={endTime.trim() ? "label" : "label missingRequired"}>
-            <RequiredLabel label={t("fields.endTime")} required={!endTime.trim()} />
-            <TimePicker value={endTime} onChange={setEndTime} />
-          </label>
-          <label className={`${inspector.trim() ? "label" : "label missingRequired"} inspectorField`}>
-            <RequiredLabel label={t("common.inspector")} required={!inspector.trim()} />
-            <AppSelect className="select" firstNameOnly value={inspector} onChange={(event) => setInspector(event.target.value)}>
-              <option value="" disabled>{t("common.inspector")}</option>
-              {!inspectorExists && inspector ? <option value={inspector}>{inspector}</option> : null}
-              {systemUsers.map((user) => (
-                <option key={user.id} value={user.name}>{user.name}</option>
-              ))}
-            </AppSelect>
-          </label>
-        </div>
-      </section>
+      <fieldset className="pmWorkEditableSection" disabled={readOnly}>
+        <section className="card">
+          <h2><Clock3 size={17} /> {t("pm.workTime")}</h2>
+          <div className="formGrid">
+            <label className={startTime.trim() ? "label" : "label missingRequired"}>
+              <RequiredLabel label={t("fields.startTime")} required={!readOnly && !startTime.trim()} />
+              <TimePicker readOnly={readOnly} value={startTime} onChange={setStartTime} />
+            </label>
+            <label className={endTime.trim() ? "label" : "label missingRequired"}>
+              <RequiredLabel label={t("fields.endTime")} required={!readOnly && !endTime.trim()} />
+              <TimePicker readOnly={readOnly} value={endTime} onChange={setEndTime} />
+            </label>
+            <label className={`${inspector.trim() ? "label" : "label missingRequired"} inspectorField`}>
+              <RequiredLabel label={t("common.inspector")} required={!readOnly && !inspector.trim()} />
+              <AppSelect className="select" firstNameOnly value={inspector} onChange={(event) => setInspector(event.target.value)}>
+                <option value="" disabled>{t("common.inspector")}</option>
+                {!inspectorExists && inspector ? <option value={inspector}>{inspector}</option> : null}
+                {systemUsers.map((user) => (
+                  <option key={user.id} value={user.name}>{user.name}</option>
+                ))}
+              </AppSelect>
+            </label>
+          </div>
+        </section>
+      </fieldset>
       {/* 
       <section className="card">
         <h2><ReceiptText size={17} /> {t("pm.expenses")}</h2>
@@ -1092,45 +1137,49 @@ function DetailView({
           ))}
         </div>
         {group ? (
-          <div className="templateList">
-            {group.sets.map((set) => (
-              <section className="templateSet" key={set.title}>
-                <h3 className="checkSectionTitle">{set.title}</h3>
-                {set.blocks.map((block, blockIndex) => (
-                  <ChecklistBlockView
-                    key={`${set.title}-${blockIndex}`}
-                    block={block}
-                    blockIndex={blockIndex}
-                    groupKey={group.key}
-                    resultPrefix={`${group.key}:${set.title}:${blockIndex}`}
-                    setTitle={set.title}
-                    site={site}
-                    fieldValues={fieldValues}
-                    setFieldValue={setFieldValue}
-                    radioValues={radioValues}
-                    setRadioValue={setRadioValue}
-                    checkResults={checkResults}
-                    setCheckResult={setCheckResult}
-                    checkNotes={checkNotes}
-                    setCheckNote={setCheckNote}
-                    activeCheckNoteKey={activeCheckNoteKey}
-                    setActiveCheckNoteKey={setActiveCheckNoteKey}
-                  />
-                ))}
-              </section>
-            ))}
-          </div>
+          <fieldset className="pmWorkEditableSection" disabled={readOnly}>
+            <div className="templateList">
+              {group.sets.map((set) => (
+                <section className="templateSet" key={set.title}>
+                  <h3 className="checkSectionTitle">{set.title}</h3>
+                  {set.blocks.map((block, blockIndex) => (
+                    <ChecklistBlockView
+                      key={`${set.title}-${blockIndex}`}
+                      block={block}
+                      blockIndex={blockIndex}
+                      groupKey={group.key}
+                      readOnly={readOnly}
+                      resultPrefix={`${group.key}:${set.title}:${blockIndex}`}
+                      setTitle={set.title}
+                      site={site}
+                      fieldValues={fieldValues}
+                      setFieldValue={setFieldValue}
+                      radioValues={radioValues}
+                      setRadioValue={setRadioValue}
+                      checkResults={checkResults}
+                      setCheckResult={setCheckResult}
+                      checkNotes={checkNotes}
+                      setCheckNote={setCheckNote}
+                      activeCheckNoteKey={activeCheckNoteKey}
+                      setActiveCheckNoteKey={setActiveCheckNoteKey}
+                    />
+                  ))}
+                </section>
+              ))}
+            </div>
+          </fieldset>
         ) : (
           <p className="emptyChecklist">{t("pm.noChecklist")}</p>
         )}
       </section>
 
+      <fieldset className="pmWorkEditableSection" disabled={readOnly}>
       <section className="card">
         <h2><Camera size={17} /> {t("pm.photos")}</h2>
         <div className="photoActions">
           <button className="button subtle" type="button" onClick={() => setPhotoPopupOpen(true)}>
             <Camera size={16} />
-            {t("pm.addPhoto")}
+            {readOnly ? t("pm.viewPhotos") : t("pm.addPhoto")}
           </button>
           <div className="photoSummary">
             {photoUploadItems.map((item) => (
@@ -1216,19 +1265,24 @@ function DetailView({
           <RequiredLabel label={t("fields.signerName")} required={!signerName.trim()} />
           <input className="field" value={signerName} onChange={(event) => setSignerName(event.target.value)} />
         </label>
-        <SignaturePad value={customerSignature} onChange={setCustomerSignature} />
+        <SignaturePad readOnly={readOnly} value={customerSignature} onChange={setCustomerSignature} />
       </section>
+      </fieldset>
 
       <div className="stickyActions">
-        <div className="saveStatusGroup">
-          {!canSubmit ? <span className="requiredHint">{requiredMessage}</span> : null}
-          <span className={`autosaveStatus ${autosaveState}`}>{autosaveMessage}</span>
-        </div>
+        {readOnly ? null : (
+          <div className="saveStatusGroup">
+            {!canSubmit ? <span className="requiredHint">{requiredMessage}</span> : null}
+            <span className={`autosaveStatus ${autosaveState}`}>{autosaveMessage}</span>
+          </div>
+        )}
         <button className="button ghost" type="button" onClick={handleBack}>{t("common.back")}</button>
-        <button className="button primary" type="button" onClick={saveWork} disabled={isSaving || !canSubmit}>
-          <Save size={16} />
-          {t("common.save")}
-        </button>
+        {readOnly ? null : (
+          <button className="button primary" type="button" onClick={saveWork} disabled={isSaving || !canSubmit}>
+            <Save size={16} />
+            {t("common.save")}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1256,6 +1310,7 @@ function PhotoEditorPage({
   isUploading,
   photoNotes,
   photos,
+  readOnly = false,
   uploadError,
   onAddPhotoFiles,
   onClose,
@@ -1265,6 +1320,7 @@ function PhotoEditorPage({
   isUploading: boolean;
   photoNotes: PhotoNotes;
   photos: PhotoState;
+  readOnly?: boolean;
   uploadError: string;
   onAddPhotoFiles: (key: PhotoKey, fileList: FileList | null) => Promise<void>;
   onClose: () => void;
@@ -1272,6 +1328,8 @@ function PhotoEditorPage({
   onRemovePhoto: (key: PhotoKey, photoId: string) => void;
 }) {
   const { t } = useUi();
+  const [lightbox, setLightbox] = useState<{ category: PhotoKey; index: number } | null>(null);
+  const lightboxPhotos = lightbox ? photos[lightbox.category] : [];
 
   return (
     <div className="photoEditorPage">
@@ -1294,50 +1352,61 @@ function PhotoEditorPage({
                 <strong>{t(item.labelKey)}</strong>
                 <span>{photos[item.key].length} {t("common.files")}</span>
               </div>
-              <div className="photoPopupButtons">
-                <label className={`photoUploadButton${isUploading ? " isDisabled" : ""}`}>
-                  <Upload size={15} />
-                  {t("pm.uploadPhoto")}
-                  <input
-                    disabled={isUploading}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(event) => {
-                      void onAddPhotoFiles(item.key, event.target.files);
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
-                <label className={`photoUploadButton${isUploading ? " isDisabled" : ""}`}>
-                  <Camera size={15} />
-                  {t("pm.takePhoto")}
-                  <input
-                    disabled={isUploading}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(event) => {
-                      void onAddPhotoFiles(item.key, event.target.files);
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
-              </div>
+              {readOnly ? null : (
+                <div className="photoPopupButtons">
+                  <label className={`photoUploadButton${isUploading ? " isDisabled" : ""}`}>
+                    <Upload size={15} />
+                    {t("pm.uploadPhoto")}
+                    <input
+                      disabled={isUploading}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(event) => {
+                        void onAddPhotoFiles(item.key, event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <label className={`photoUploadButton${isUploading ? " isDisabled" : ""}`}>
+                    <Camera size={15} />
+                    {t("pm.takePhoto")}
+                    <input
+                      disabled={isUploading}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(event) => {
+                        void onAddPhotoFiles(item.key, event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
               {photos[item.key].length > 0 ? (
                 <div className="photoThumbGrid">
-                  {photos[item.key].map((photo) => (
+                  {photos[item.key].map((photo, index) => (
                     <figure className="photoThumbCard" key={photo.id}>
-                      <img alt={photo.name} src={photo.dataUrl} />
-                      <figcaption>{photo.name}</figcaption>
                       <button
-                        aria-label={`${t("common.close")} ${photo.name}`}
-                        className="photoThumbRemove"
+                        aria-label={photo.name}
+                        className="photoThumbOpenButton"
                         type="button"
-                        onClick={() => onRemovePhoto(item.key, photo.id)}
+                        onClick={() => setLightbox({ category: item.key, index })}
                       >
-                        <Trash2 size={14} />
+                        <img alt={photo.name} src={photo.dataUrl} />
                       </button>
+                      <figcaption>{photo.name}</figcaption>
+                      {readOnly ? null : (
+                        <button
+                          aria-label={`${t("common.close")} ${photo.name}`}
+                          className="photoThumbRemove"
+                          type="button"
+                          onClick={() => onRemovePhoto(item.key, photo.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </figure>
                   ))}
                 </div>
@@ -1346,6 +1415,7 @@ function PhotoEditorPage({
                 {t("common.note")}
                 <textarea
                   className="textarea compactTextarea"
+                  readOnly={readOnly}
                   value={photoNotes[item.key] ?? ""}
                   onChange={(event) => onNoteChange(item.key, event.target.value)}
                 />
@@ -1354,6 +1424,19 @@ function PhotoEditorPage({
           ))}
         </div>
       </div>
+
+      <PhotoLightbox
+        activeIndex={lightbox?.index ?? null}
+        photos={lightboxPhotos.map((photo) => ({
+          id: photo.id,
+          name: photo.name,
+          src: photo.dataUrl
+        }))}
+        onActiveIndexChange={(index) => {
+          setLightbox((current) => (current ? { ...current, index } : current));
+        }}
+        onClose={() => setLightbox(null)}
+      />
 
       <footer className="photoEditorFooter">
         <button className="button primary" type="button" onClick={onClose}>{t("common.done")}</button>
@@ -1364,10 +1447,12 @@ function PhotoEditorPage({
 
 function SignaturePad({
   value,
-  onChange
+  onChange,
+  readOnly = false
 }: {
   value: string;
   onChange: (value: string) => void;
+  readOnly?: boolean;
 }) {
   const { t } = useUi();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1480,15 +1565,18 @@ function SignaturePad({
       <span>{t("pm.signaturePad")}</span>
       <canvas
         ref={canvasRef}
-        onPointerDown={startDrawing}
-        onPointerMove={draw}
-        onPointerUp={stopDrawing}
-        onPointerLeave={stopDrawing}
+        className={readOnly ? "isReadOnly" : ""}
+        onPointerDown={readOnly ? undefined : startDrawing}
+        onPointerMove={readOnly ? undefined : draw}
+        onPointerUp={readOnly ? undefined : stopDrawing}
+        onPointerLeave={readOnly ? undefined : stopDrawing}
       />
-      <button className="button ghost clearSignatureButton" type="button" onClick={clearSignature}>
-        <RotateCcw size={15} />
-        {t("pm.clearSignature")}
-      </button>
+      {readOnly ? null : (
+        <button className="button ghost clearSignatureButton" type="button" onClick={clearSignature}>
+          <RotateCcw size={15} />
+          {t("pm.clearSignature")}
+        </button>
+      )}
     </div>
   );
 }
@@ -1497,6 +1585,7 @@ function ChecklistBlockView({
   block,
   blockIndex,
   groupKey,
+  readOnly = false,
   resultPrefix,
   setTitle,
   site,
@@ -1514,6 +1603,7 @@ function ChecklistBlockView({
   block: ChecklistBlock;
   blockIndex: number;
   groupKey: PmChecklistKey;
+  readOnly?: boolean;
   resultPrefix: string;
   setTitle: string;
   site: SiteRecord;
@@ -1542,7 +1632,7 @@ function ChecklistBlockView({
         <div className={`templateGrid ${block.columns === "three" ? "threeCols" : block.columns === "four" ? "fourCols" : ""}`}>
           {block.fields.map((field) => {
             const key = fieldKey(groupKey, setTitle, blockIndex, field.label);
-            const value = fieldValues[key] ?? resolveFieldValue(field, site) ?? "";
+            const value = fieldValues[key] ?? resolveFieldValue(field, site, groupKey) ?? "";
             const missingValue = !value.trim();
 
             return (
@@ -1785,7 +1875,7 @@ function DiagPmRow({
   );
 }
 
-function resolveFieldValue(field: ChecklistField, site: SiteRecord) {
+function resolveFieldValue(field: ChecklistField, site: SiteRecord, groupKey?: PmChecklistKey) {
   if (field.value !== undefined) {
     return field.value;
   }
@@ -1794,7 +1884,7 @@ function resolveFieldValue(field: ChecklistField, site: SiteRecord) {
     return site.customer;
   }
 
-  if (field.label === "Location") {
+  if (field.label === "Location" && groupKey !== "environment") {
     return site.address;
   }
 

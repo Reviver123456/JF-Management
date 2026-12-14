@@ -19,6 +19,7 @@ import { AppSelect } from "@/components/AppSelect";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { TimePicker } from "@/components/TimePicker";
 import { FeedbackPopups } from "@/components/AppPopup";
+import { PhotoLightbox } from "@/components/PhotoLightbox";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useUi } from "@/lib/i18n";
 import { localizeLabel } from "@/lib/localize-label";
@@ -363,6 +364,12 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
       : (categoriesWithContent[0]?.key ?? activePhotoCategory);
   const activePhotoItem = categoriesWithContent.find((item) => item.key === resolvedPhotoCategory)
     ?? categoriesWithContent[0];
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const activePhotos = activePhotoItem ? photos[activePhotoItem.key] : [];
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [resolvedPhotoCategory]);
 
   if (categoriesWithContent.length === 0) {
     return null;
@@ -407,9 +414,16 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
                 ) : null}
                 {photos[activePhotoItem.key].length > 0 ? (
                   <div className="photoThumbGrid">
-                    {photos[activePhotoItem.key].map((photo) => (
+                    {photos[activePhotoItem.key].map((photo, index) => (
                       <figure className="photoThumbCard historyPhotoThumb" key={photo.id}>
-                        <img alt={photo.name} src={photo.dataUrl} />
+                        <button
+                          aria-label={photo.name}
+                          className="photoThumbOpenButton"
+                          type="button"
+                          onClick={() => setLightboxIndex(index)}
+                        >
+                          <img alt={photo.name} src={photo.dataUrl} />
+                        </button>
                         <figcaption>{photo.name}</figcaption>
                       </figure>
                     ))}
@@ -422,6 +436,17 @@ function HistoryPhotosSection({ report }: { report: ReportRow }) {
           ) : null}
         </>
       ) : null}
+
+      <PhotoLightbox
+        activeIndex={lightboxIndex}
+        photos={activePhotos.map((photo) => ({
+          id: photo.id,
+          name: photo.name,
+          src: photo.dataUrl
+        }))}
+        onActiveIndexChange={setLightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+      />
     </section>
   );
 }

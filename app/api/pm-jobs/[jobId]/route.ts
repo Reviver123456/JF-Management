@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getNextPmOrderNos, getPmOrderNoFromWorkDetails } from "@/lib/pm-order-no";
-import { normalizeOwnerName } from "@/lib/pm-data";
+import { getServerUserName } from "@/lib/auth/server-user";
+import { canEditPmJob, normalizeOwnerName } from "@/lib/pm-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -183,6 +184,12 @@ export async function PATCH(
   const { jobId } = await params;
 
   try {
+    const userName = await getServerUserName();
+
+    if (!userName) {
+      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    }
+
     const body = await request.json() as UpdatePmJobBody;
 
     if (body.planUpdate === true) {
@@ -230,6 +237,10 @@ export async function PATCH(
 
       if (!site) {
         return NextResponse.json({ message: "Site not found." }, { status: 404 });
+      }
+
+      if (!canEditPmJob(site.owner, userName)) {
+        return NextResponse.json({ message: "Followers can only view this PM job." }, { status: 403 });
       }
 
       const { data: existingJobs, error: existingJobError } = await supabase
@@ -320,6 +331,24 @@ export async function PATCH(
 
     if (!job) {
       return NextResponse.json({ message: "PM job not found." }, { status: 404 });
+    }
+
+    const { data: site, error: siteError } = await supabase
+      .from("sites")
+      .select("owner")
+      .eq("id", job.site_id)
+      .maybeSingle();
+
+    if (siteError) {
+      throw new Error(siteError.message);
+    }
+
+    if (!site) {
+      return NextResponse.json({ message: "Site not found." }, { status: 404 });
+    }
+
+    if (!canEditPmJob(site.owner, userName)) {
+      return NextResponse.json({ message: "Followers can only view this PM job." }, { status: 403 });
     }
 
     const result = typeof body.result === "string" && body.result.trim() ? body.result.trim() : null;
