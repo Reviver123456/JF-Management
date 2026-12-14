@@ -13,12 +13,8 @@ function formatCoordinate(value: number) {
 }
 
 export function SiteLocationFields({
-  latitude,
-  longitude,
   onChange
 }: {
-  latitude: string;
-  longitude: string;
   onChange: (location: { latitude: string; longitude: string }) => void;
 }) {
   const { t } = useUi();
@@ -131,18 +127,9 @@ export function SiteLocationFields({
             }}
           />
         </label>
-        <p className="siteLocationShareHint">{t("sites.googleMapsShareHint")}</p>
         {isResolving ? <p className="siteLocationShareStatus">{t("sites.applyingGoogleMapsShare")}</p> : null}
         {error ? <p className="siteLocationPickerError">{error}</p> : null}
       </div>
-      <label className="label">
-        {t("fields.latitude")}
-        <input readOnly aria-readonly="true" className="field siteLocationReadonly" value={latitude} />
-      </label>
-      <label className="label">
-        {t("fields.longitude")}
-        <input readOnly aria-readonly="true" className="field siteLocationReadonly" value={longitude} />
-      </label>
     </>
   );
 }

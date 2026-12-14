@@ -992,8 +992,6 @@ function SiteModal({
           <CustomerTab
             contacts={contacts}
             contractCount={contractCount}
-            latitude={siteLocation.latitude}
-            longitude={siteLocation.longitude}
             province={province}
             region={region}
             regions={regions}
@@ -1038,7 +1036,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteLocation.latitude, siteLocation.longitude, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">
@@ -1278,8 +1276,6 @@ function EmptyState({ message }: { message: string }) {
 function CustomerTab({
   contacts,
   contractCount,
-  latitude,
-  longitude,
   province,
   region,
   regions,
@@ -1298,8 +1294,6 @@ function CustomerTab({
 }: {
   contacts: SiteContactEntry[];
   contractCount: number;
-  latitude: string;
-  longitude: string;
   province: string;
   region: string;
   regions: string[];
@@ -1406,11 +1400,7 @@ function CustomerTab({
             ))}
           </AppSelect>
         </label>
-        <SiteLocationFields
-          latitude={latitude}
-          longitude={longitude}
-          onChange={onLocationChange}
-        />
+        <SiteLocationFields onChange={onLocationChange} />
       </div>
     </div>
   );
