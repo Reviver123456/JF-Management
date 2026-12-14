@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown, Download, Eye, Mail } from "lucide-react";
+import { LoadingButton } from "@/components/LoadingButton";
 import { useUi } from "@/lib/i18n";
 import {
   downloadBlobFile,
@@ -26,6 +27,7 @@ export function useOperationalReportExport({
   const { t } = useUi();
   const [exportMessage, setExportMessage] = useState("");
   const [exportHint, setExportHint] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const fileStem = sanitizeExportFileName(exportFileTitle);
 
   const getExportContent = useCallback(() => {
@@ -62,7 +64,7 @@ export function useOperationalReportExport({
   }, [fileStem, getExportContent, t]);
 
   const sendReportEmail = useCallback(async () => {
-    if (disabled) {
+    if (disabled || isSendingEmail) {
       return;
     }
 
@@ -74,14 +76,20 @@ export function useOperationalReportExport({
       return;
     }
 
-    await deliverReportByEmail({
-      htmlContent: content,
-      setExportHint,
-      setExportMessage,
-      t,
-      title: fileStem
-    });
-  }, [disabled, fileStem, getExportContent, t]);
+    setIsSendingEmail(true);
+
+    try {
+      await deliverReportByEmail({
+        htmlContent: content,
+        setExportHint,
+        setExportMessage,
+        t,
+        title: fileStem
+      });
+    } finally {
+      setIsSendingEmail(false);
+    }
+  }, [disabled, fileStem, getExportContent, isSendingEmail, t]);
 
   const downloadReport = useCallback((downloadType: OperationalReportFileType) => {
     if (disabled) {
@@ -129,6 +137,7 @@ export function useOperationalReportExport({
     downloadReport,
     exportHint,
     exportMessage,
+    isSendingEmail,
     sendReportEmail
   };
 }
@@ -210,28 +219,38 @@ function OperationalReportFormatMenu({
 
 export function OperationalReportToolbarActions({
   disabled = false,
+  isSendingEmail = false,
   onExport,
   onPreview,
   onSendEmail,
   showPreviewButton = true
 }: {
   disabled?: boolean;
+  isSendingEmail?: boolean;
   onExport: (type: OperationalReportFileType) => void;
   onPreview?: () => void;
   onSendEmail: () => void;
   showPreviewButton?: boolean;
 }) {
   const { t } = useUi();
+  const toolbarDisabled = disabled || isSendingEmail;
 
   return (
     <div className="operationalReportToolbarActions">
-      <button className="button subtle" disabled={disabled} type="button" onClick={onSendEmail}>
-        <Mail size={16} />
+      <LoadingButton
+        className="button subtle"
+        icon={<Mail size={16} />}
+        loading={isSendingEmail}
+        loadingLabel={t("common.sending")}
+        type="button"
+        disabled={disabled}
+        onClick={onSendEmail}
+      >
         {t("reports.sendEmail")}
-      </button>
-      <OperationalReportFormatMenu disabled={disabled} onSelect={onExport} />
+      </LoadingButton>
+      <OperationalReportFormatMenu disabled={toolbarDisabled} onSelect={onExport} />
       {showPreviewButton && onPreview ? (
-        <button className="button primary" disabled={disabled} type="button" onClick={onPreview}>
+        <button className="button primary" disabled={toolbarDisabled} type="button" onClick={onPreview}>
           <Eye size={16} />
           {t("reports.preview")}
         </button>

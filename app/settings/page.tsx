@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Eye, EyeOff, Languages, LockKeyhole, Moon, PenLine, RotateCcw, Save, Sun, UserRound, ArrowLeft } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
+import { LoadingButton } from "@/components/LoadingButton";
 import { FeedbackPopups } from "@/components/AppPopup";
 import { PwaInstallGuidePage } from "@/components/PwaInstallGuideModal";
 import { PwaInstallSection } from "@/components/PwaInstallSection";
@@ -48,6 +49,8 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [signatureEditorOpen, setSignatureEditorOpen] = useState(false);
   const [pwaGuide, setPwaGuide] = useState<{ open: boolean; mode: "ios" | "desktop" }>({ open: false, mode: "ios" });
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
@@ -70,22 +73,30 @@ export default function SettingsPage() {
   }, []);
 
   const saveProfile = async () => {
-    const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({
-      data: {
-        full_name: joinFullName(firstName, lastName),
-        phone
-      }
-    });
-
-    if (error) {
-      setSaved(false);
-      setMessage(error.message);
-      return;
-    }
-
+    setIsSavingProfile(true);
+    setSaved(false);
     setMessage("");
-    setSaved(true);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          full_name: joinFullName(firstName, lastName),
+          phone
+        }
+      });
+
+      if (error) {
+        setSaved(false);
+        setMessage(error.message);
+        return;
+      }
+
+      setMessage("");
+      setSaved(true);
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const changePassword = async () => {
@@ -104,35 +115,43 @@ export default function SettingsPage() {
       return;
     }
 
-    const response = await fetch("/api/auth/change-password", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        currentPassword,
-        email,
-        newPassword
-      })
-    });
-    const payload = await response.json() as { message?: string; ok?: boolean };
-
-    if (!response.ok || !payload.ok) {
-      setMessage(payload.message ?? "Cannot change password.");
-      return;
-    }
-
-    const supabase = createClient();
-    await supabase.auth.signInWithPassword({
-      email,
-      password: newPassword
-    });
-
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
+    setIsChangingPassword(true);
+    setSaved(false);
     setMessage("");
-    setSaved(true);
+
+    try {
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          currentPassword,
+          email,
+          newPassword
+        })
+      });
+      const payload = await response.json() as { message?: string; ok?: boolean };
+
+      if (!response.ok || !payload.ok) {
+        setMessage(payload.message ?? "Cannot change password.");
+        return;
+      }
+
+      const supabase = createClient();
+      await supabase.auth.signInWithPassword({
+        email,
+        password: newPassword
+      });
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setMessage("");
+      setSaved(true);
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   return (
@@ -155,10 +174,17 @@ export default function SettingsPage() {
         title={t("settings.title")}
         subtitle={t("settings.subtitle")}
         actions={
-          <button className="button primary" type="button" onClick={saveProfile}>
-            <Save size={16} />
+          <LoadingButton
+            className="button primary"
+            icon={<Save size={16} />}
+            loading={isSavingProfile}
+            loadingLabel={t("common.saving")}
+            type="button"
+            disabled={isChangingPassword}
+            onClick={() => void saveProfile()}
+          >
             {t("common.save")}
-          </button>
+          </LoadingButton>
         }
       />
       <section className="grid">
@@ -195,10 +221,17 @@ export default function SettingsPage() {
               <PasswordField label={t("settings.oldPassword")} value={currentPassword} onChange={setCurrentPassword} />
               <PasswordField label={t("settings.newPassword")} value={newPassword} onChange={setNewPassword} />
               <PasswordField label={t("settings.confirmPassword")} value={confirmPassword} onChange={setConfirmPassword} />
-              <button className="button subtle" type="button" onClick={changePassword}>
-                <LockKeyhole size={16} />
+              <LoadingButton
+                className="button subtle"
+                icon={<LockKeyhole size={16} />}
+                loading={isChangingPassword}
+                loadingLabel={t("common.processing")}
+                type="button"
+                disabled={isSavingProfile}
+                onClick={() => void changePassword()}
+              >
                 {t("settings.password")}
-              </button>
+              </LoadingButton>
             </div>
           </article>
 
@@ -264,6 +297,8 @@ function SignatureEditorPage({ email, onClose }: { email: string; onClose: () =>
   const { t } = useUi();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
+  const [isSavingSignature, setIsSavingSignature] = useState(false);
+  const [isClearingSignature, setIsClearingSignature] = useState(false);
   const [, setSignatureRevision] = useState(0);
 
   useEffect(() => {
@@ -325,24 +360,31 @@ function SignatureEditorPage({ email, onClose }: { email: string; onClose: () =>
     const canvas = canvasRef.current;
 
     if (!canvas) {
-      return;
+      return false;
     }
 
-    const signature = canvas.toDataURL("image/png");
-    const response = await fetch("/api/auth/signature", {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ signature })
-    });
+    setIsSavingSignature(true);
 
-    if (!response.ok) {
-      return;
+    try {
+      const signature = canvas.toDataURL("image/png");
+      const response = await fetch("/api/auth/signature", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ signature })
+      });
+
+      if (!response.ok) {
+        return false;
+      }
+
+      writeUserSignatureLocal(email, signature);
+      setSignatureRevision((current) => current + 1);
+      return true;
+    } finally {
+      setIsSavingSignature(false);
     }
-
-    writeUserSignatureLocal(email, signature);
-    setSignatureRevision((current) => current + 1);
   };
 
   const getPoint = (event: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -394,17 +436,23 @@ function SignatureEditorPage({ email, onClose }: { email: string; onClose: () =>
       return;
     }
 
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-    await fetch("/api/auth/signature", {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ signature: "" })
-    });
-    window.localStorage.removeItem(getUserSignatureStorageKey(email));
-    setSignatureRevision((current) => current + 1);
+    setIsClearingSignature(true);
+
+    try {
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      await fetch("/api/auth/signature", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ signature: "" })
+      });
+      window.localStorage.removeItem(getUserSignatureStorageKey(email));
+      setSignatureRevision((current) => current + 1);
+    } finally {
+      setIsClearingSignature(false);
+    }
   };
 
   return (
@@ -430,22 +478,35 @@ function SignatureEditorPage({ email, onClose }: { email: string; onClose: () =>
 
       <footer className="signatureEditorFooter">
         <div className="signatureEditorFooterActions">
-          <button className="button ghost" type="button" onClick={clearSignature}>
-            <RotateCcw size={15} />
+          <LoadingButton
+            className="button ghost"
+            icon={<RotateCcw size={15} />}
+            loading={isClearingSignature}
+            loadingLabel={t("common.processing")}
+            type="button"
+            disabled={isSavingSignature}
+            onClick={() => void clearSignature()}
+          >
             {t("pm.clearSignature")}
-          </button>
+          </LoadingButton>
         </div>
-        <button
+        <LoadingButton
           className="button primary"
+          icon={<Save size={15} />}
+          loading={isSavingSignature}
+          loadingLabel={t("common.saving")}
           type="button"
+          disabled={isClearingSignature}
           onClick={() => {
-            void saveSignature();
-            onClose();
+            void saveSignature().then((saved) => {
+              if (saved) {
+                onClose();
+              }
+            });
           }}
         >
-          <Save size={15} />
           {t("common.save")}
-        </button>
+        </LoadingButton>
       </footer>
     </div>
   );

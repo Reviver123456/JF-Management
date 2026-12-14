@@ -18,6 +18,9 @@ import {
   X
 } from "lucide-react";
 import { PageLoadingRing } from "@/components/PageLoadingRing";
+import { PullToRefreshIndicator } from "@/components/PullToRefreshIndicator";
+import { runAppRefresh } from "@/lib/app-refresh";
+import { usePullToRefresh } from "@/lib/hooks/use-pull-to-refresh";
 import { useUi } from "@/lib/i18n";
 import { clearAppBrowserCache } from "@/lib/auth/clear-app-cache";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
@@ -39,6 +42,15 @@ const navItems = [
 ] as const;
 
 const settingsNavItem = navItems.find((item) => item.href === "/settings");
+
+const pullToRefreshPaths = [
+  "/dashboard",
+  "/pm-work",
+  "/sites",
+  "/schedule",
+  "/history",
+  "/reports"
+] as const;
 
 function isDesktopSidebarLayout() {
   return typeof window !== "undefined" && window.matchMedia("(min-width: 901px)").matches;
@@ -78,6 +90,14 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const closeMobileMenu = () => setMobileMenuOpen(false);
+  const pullToRefreshEnabled = pullToRefreshPaths.some((path) => pathname.startsWith(path));
+  const handlePullToRefresh = useCallback(async () => {
+    await runAppRefresh();
+  }, []);
+  const pullToRefresh = usePullToRefresh({
+    enabled: pullToRefreshEnabled && !mobileMenuOpen,
+    onRefresh: handlePullToRefresh
+  });
 
   const collapseSidebar = useCallback(() => {
     if (!isDesktopSidebarLayout()) {
@@ -235,6 +255,12 @@ export function AppShell({
             </button>
           </div>
         </header>
+        <PullToRefreshIndicator
+          isRefreshing={pullToRefresh.isRefreshing}
+          pullDistance={pullToRefresh.pullDistance}
+          pullProgress={pullToRefresh.pullProgress}
+          visible={pullToRefresh.visible}
+        />
         <main className="content">
           <PageEnterTransition>{children}</PageEnterTransition>
         </main>

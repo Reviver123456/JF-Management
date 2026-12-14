@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { DarkThemeAnimatedBackdrop } from "@/components/DarkThemeAnimatedBackdrop";
 import { FeedbackPopups } from "@/components/AppPopup";
+import { LoadingButton } from "@/components/LoadingButton";
 import { useUi } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 
@@ -111,9 +112,14 @@ export default function ResetPasswordPage() {
             {visible ? <EyeOff size={15} /> : <Eye size={15} />}
             {visible ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
           </button>
-          <button className="button primary" type="submit" disabled={isSubmitting}>
+          <LoadingButton
+            className="button primary"
+            loading={isSubmitting}
+            loadingLabel={t("common.saving")}
+            type="submit"
+          >
             บันทึกรหัสผ่านใหม่
-          </button>
+          </LoadingButton>
         </form>
       </section>
     </main>

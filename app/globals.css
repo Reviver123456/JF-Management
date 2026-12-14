@@ -203,9 +203,32 @@ a {
     transform 140ms ease;
 }
 
-.button:hover {
+.button:hover:not(:disabled):not(.isLoading) {
   border-color: var(--border-strong);
   transform: translateY(-1px);
+}
+
+.button:disabled,
+.button.isLoading {
+  opacity: 0.62;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.button.isLoading {
+  gap: 8px;
+}
+
+.buttonSpinner {
+  animation: buttonSpinnerRotate 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes buttonSpinnerRotate {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .button.primary {

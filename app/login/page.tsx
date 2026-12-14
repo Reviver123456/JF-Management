@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { FeedbackPopups } from "@/components/AppPopup";
+import { LoadingButton } from "@/components/LoadingButton";
 import { clearAppBrowserCache } from "@/lib/auth/clear-app-cache";
 import { syncAuthAfterLogin } from "@/lib/auth/sync-auth-after-login";
 import { readRememberedLogin, writeRememberedLogin } from "@/lib/auth/remember-login";
@@ -307,9 +308,15 @@ function LoginPageContent() {
               </label>
             </>
           )}
-          <button className="button primary" type="submit" disabled={isSubmitting || !supabaseReady}>
+          <LoadingButton
+            className="button primary"
+            loading={isSubmitting}
+            loadingLabel={t("common.processing")}
+            type="submit"
+            disabled={!supabaseReady}
+          >
             {resetMode ? "ส่งลิงก์รหัสผ่าน" : t("login.signIn")}
-          </button>
+          </LoadingButton>
           {!resetMode && loginAlertTone === "error" && loginAlertMessage ? (
             <p className="loginError" role="alert">{loginAlertMessage}</p>
           ) : null}
@@ -329,10 +336,12 @@ function LoginPageContent() {
             <p className="loginDivider" role="presentation">
               <span>{t("login.orContinueWith")}</span>
             </p>
-            <button
+            <LoadingButton
               className="button loginGoogleButton"
+              loading={isSubmitting}
+              loadingLabel={t("common.processing")}
               type="button"
-              disabled={isSubmitting || !supabaseReady}
+              disabled={!supabaseReady}
               onClick={() => {
                 void signInWithGoogle();
               }}
@@ -344,7 +353,7 @@ function LoginPageContent() {
                 <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
               </svg>
               {t("login.signInWithGoogle")}
-            </button>
+            </LoadingButton>
           </>
         ) : null}
       </section>

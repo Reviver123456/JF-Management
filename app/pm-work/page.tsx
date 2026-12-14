@@ -26,6 +26,7 @@ import {
   X
 } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
+import { LoadingButton } from "@/components/LoadingButton";
 import { AppSelect } from "@/components/AppSelect";
 import { TimePicker } from "@/components/TimePicker";
 import { FormDateInput } from "@/components/FormDateInput";
@@ -81,6 +82,8 @@ import {
 } from "@/lib/pm-data";
 import { usePmData } from "@/lib/use-pm-data";
 import { useIsClient } from "@/lib/hooks/use-is-client";
+import { usePullToRefreshDisabled } from "@/lib/hooks/use-pull-to-refresh-disabled";
+import { useRegisterAppRefresh } from "@/lib/hooks/use-register-app-refresh";
 import { isAllOwners, resolveActiveOwner } from "@/lib/owner-filter";
 import { isDateLikeField } from "@/lib/date-input";
 import { formatDecimalInputValue, isDecimalLikeField } from "@/lib/decimal-input";
@@ -377,35 +380,27 @@ function PmWorkContent() {
 
   const [activeTab, setActiveTab] = useState<PmChecklistKey>("synapse");
 
-  useEffect(() => {
-    let isCurrent = true;
+  const loadSystemUsers = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/users", { cache: "no-store" });
+      const payload = await response.json() as { users?: SystemUser[]; message?: string };
 
-    async function loadSystemUsers() {
-      try {
-        const response = await fetch("/api/auth/users", { cache: "no-store" });
-        const payload = await response.json() as { users?: SystemUser[]; message?: string };
-
-        if (!response.ok) {
-          throw new Error(payload.message ?? "Cannot load users.");
-        }
-
-        if (isCurrent) {
-          setSystemUsers(payload.users ?? []);
-          setUsersError("");
-        }
-      } catch (loadError) {
-        if (isCurrent) {
-          setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
-        }
+      if (!response.ok) {
+        throw new Error(payload.message ?? "Cannot load users.");
       }
+
+      setSystemUsers(payload.users ?? []);
+      setUsersError("");
+    } catch (loadError) {
+      setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
     }
-
-    loadSystemUsers();
-
-    return () => {
-      isCurrent = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadSystemUsers();
+  }, [loadSystemUsers]);
+
+  useRegisterAppRefresh(loadSystemUsers);
 
   const selectedSite = useMemo(
     () => {
@@ -437,6 +432,8 @@ function PmWorkContent() {
     },
     [data.pmJobs, jobIdParam, userName, visibleSites, siteIdParam]
   );
+
+  usePullToRefreshDisabled(Boolean(selectedSite));
 
   const listQuery = showAllJobs
     ? `view=all${statusParam ? `&status=${encodeURIComponent(statusParam)}` : ""}${ownerParam ? `&owner=${encodeURIComponent(ownerParam)}` : ""}`
@@ -1287,10 +1284,17 @@ function DetailView({
         )}
         <button className="button ghost" type="button" onClick={handleBack}>{t("common.back")}</button>
         {readOnly ? null : (
-          <button className="button primary" type="button" onClick={saveWork} disabled={isSaving || !canSubmit}>
-            <Save size={16} />
+          <LoadingButton
+            className="button primary"
+            icon={<Save size={16} />}
+            loading={isSaving}
+            loadingLabel={t("common.saving")}
+            type="button"
+            disabled={!canSubmit}
+            onClick={saveWork}
+          >
             {t("common.save")}
-          </button>
+          </LoadingButton>
         )}
       </div>
     </div>

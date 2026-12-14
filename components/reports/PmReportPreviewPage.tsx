@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { ArrowLeft, Mail } from "lucide-react";
 import { AppSelect } from "@/components/AppSelect";
 import { ReportDocumentPacket } from "@/components/reports/pm-document/packet";
+import { LoadingButton } from "@/components/LoadingButton";
 import { ReportExportMenu } from "@/components/reports/ReportExportMenu";
 import { useUi } from "@/lib/i18n";
 import { downloadWorkPhotosZip } from "@/lib/pm-photos";
@@ -40,6 +41,7 @@ export function PmReportPreviewPage({
   const { t } = useUi();
   const [exportMessage, setExportMessage] = useState("");
   const [exportHint, setExportHint] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const contracts = getSiteContractItems(preview.site);
 
   const { viewportRef, scaleShellRef, documentRef } = useReportPreviewScale(true);
@@ -82,6 +84,10 @@ export function PmReportPreviewPage({
   }, [getReportExportContent, preview.row]);
 
   const sendReportEmail = useCallback(async () => {
+    if (isSendingEmail) {
+      return;
+    }
+
     const content = getReportExportContent();
 
     if (!content) {
@@ -91,14 +97,20 @@ export function PmReportPreviewPage({
     }
 
     const title = getReportExportTitle(preview.row);
-    await deliverReportByEmail({
-      htmlContent: prepareOfficeExportContentSync(content),
-      setExportHint,
-      setExportMessage,
-      t,
-      title
-    });
-  }, [getReportExportContent, preview.row, t]);
+    setIsSendingEmail(true);
+
+    try {
+      await deliverReportByEmail({
+        htmlContent: prepareOfficeExportContentSync(content),
+        setExportHint,
+        setExportMessage,
+        t,
+        title
+      });
+    } finally {
+      setIsSendingEmail(false);
+    }
+  }, [getReportExportContent, isSendingEmail, preview.row, t]);
 
   const exportReportPdf = () => {
     setExportHint(false);
@@ -145,11 +157,17 @@ export function PmReportPreviewPage({
           </label>
         </div>
         <div className="reportEditorHeaderActions">
-          <button className="button subtle" type="button" onClick={sendReportEmail}>
-            <Mail size={16} />
+          <LoadingButton
+            className="button subtle"
+            icon={<Mail size={16} />}
+            loading={isSendingEmail}
+            loadingLabel={t("common.sending")}
+            type="button"
+            onClick={() => void sendReportEmail()}
+          >
             {t("reports.sendEmail")}
-          </button>
-          <ReportExportMenu onExportPdf={exportReportPdf} onExportPhotos={exportReportPhotos} />
+          </LoadingButton>
+          <ReportExportMenu disabled={isSendingEmail} onExportPdf={exportReportPdf} onExportPhotos={exportReportPhotos} />
         </div>
       </header>
 

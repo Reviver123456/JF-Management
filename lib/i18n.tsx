@@ -52,6 +52,9 @@ const dictionaries: Record<Lang, Dictionary> = {
       filter: "ตัวกรอง",
       add: "เพิ่ม",
       save: "บันทึก",
+      saving: "กำลังบันทึก...",
+      processing: "กำลังดำเนินการ...",
+      sending: "กำลังส่ง...",
       saveDraft: "บันทึกร่าง",
       submit: "บันทึกข้อมูล",
       back: "ย้อนกลับ",
@@ -341,6 +344,11 @@ const dictionaries: Record<Lang, Dictionary> = {
       validationRequiredTitle: "กรุณากรอกข้อมูลให้ครบ",
       validationField: "กรุณากรอก {field}"
     },
+    pullToRefresh: {
+      pull: "ดึงลงเพื่อรีเฟรช",
+      release: "ปล่อยเพื่อรีเฟรช",
+      refreshing: "กำลังอัปเดตข้อมูล..."
+    },
     schedule: {
       title: "แผนงาน",
       subtitle: "วางแผนการเข้าดำเนินงาน PM ในรูปแบบปฏิทิน",
@@ -391,7 +399,10 @@ const dictionaries: Record<Lang, Dictionary> = {
       approveSuccess: "อนุมัติแล้ว",
       rejectSuccess: "ไม่อนุมัติแล้ว",
       approveSuccessDetail: "เพิ่มงานลงปฏิทินผู้ขอเรียบร้อย",
-      rejectSuccessDetail: "คำขอลงแผนถูกปฏิเสธ"
+      rejectSuccessDetail: "คำขอลงแผนถูกปฏิเสธ",
+      deletingJob: "กำลังลบงาน...",
+      approvingRequest: "กำลังอนุมัติ...",
+      rejectingRequest: "กำลังปฏิเสธ..."
     },
     history: {
       title: "ประวัติการดำเนินงาน",
@@ -569,6 +580,9 @@ const dictionaries: Record<Lang, Dictionary> = {
       filter: "Filter",
       add: "Add",
       save: "Save",
+      saving: "Saving...",
+      processing: "Processing...",
+      sending: "Sending...",
       saveDraft: "Save draft",
       submit: "Submit",
       back: "Back",
@@ -858,6 +872,11 @@ const dictionaries: Record<Lang, Dictionary> = {
       validationRequiredTitle: "Please complete required fields",
       validationField: "Please fill in {field}"
     },
+    pullToRefresh: {
+      pull: "Pull down to refresh",
+      release: "Release to refresh",
+      refreshing: "Refreshing..."
+    },
     schedule: {
       title: "Schedule",
       subtitle: "Plan site PM operations in calendar view",
@@ -908,7 +927,10 @@ const dictionaries: Record<Lang, Dictionary> = {
       approveSuccess: "Approved",
       rejectSuccess: "Rejected",
       approveSuccessDetail: "The job was added to the requester's calendar.",
-      rejectSuccessDetail: "The schedule request was rejected."
+      rejectSuccessDetail: "The schedule request was rejected.",
+      deletingJob: "Deleting job...",
+      approvingRequest: "Approving...",
+      rejectingRequest: "Rejecting..."
     },
     history: {
       title: "Operation History",

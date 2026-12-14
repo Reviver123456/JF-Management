@@ -13,6 +13,7 @@ import type { PreviewState } from "@/lib/reports";
 import { getUserSignatureStorageKey } from "@/lib/auth/user-signature";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useOwnerFromUrl } from "@/lib/hooks/use-owner-from-url";
+import { usePullToRefreshDisabled } from "@/lib/hooks/use-pull-to-refresh-disabled";
 import { useUi } from "@/lib/i18n";
 import {
   ALL_OWNERS_VALUE,
@@ -75,6 +76,7 @@ function ReportsPageInner() {
   const [operationalAnchorStart, setOperationalAnchorStart] = useState("");
   const [operationalAnchorEnd, setOperationalAnchorEnd] = useState("");
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  usePullToRefreshDisabled(Boolean(preview));
   const responsibleName = userName.trim() || email || "";
   const responsibleSignature = signature || getStoredUserSignature(email);
   const pmOwner = resolveActiveOwner({

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useState } from "react";
+import { registerAppRefreshHandler } from "@/lib/app-refresh";
 import {
   cachePmData,
   consumeBootstrapComplete,
@@ -9,11 +10,15 @@ import {
 } from "@/lib/app-bootstrap-cache";
 import { emptyPmAppData, type PmAppData } from "@/lib/pm-data";
 
+type PmDataReloadOptions = {
+  background?: boolean;
+};
+
 type PmDataState = {
   data: PmAppData;
   error: string | null;
   isLoading: boolean;
-  reload: () => Promise<void>;
+  reload: (options?: PmDataReloadOptions) => Promise<void>;
 };
 
 const emptyPmDataState: Omit<PmDataState, "reload"> = {
@@ -89,8 +94,12 @@ export function usePmData(): PmDataState {
     };
   }, [loadData]);
 
+  useLayoutEffect(() => {
+    return registerAppRefreshHandler(() => loadData(() => true, { background: true }));
+  }, [loadData]);
+
   return {
     ...state,
-    reload: () => loadData()
+    reload: (options?: PmDataReloadOptions) => loadData(() => true, options)
   };
 }

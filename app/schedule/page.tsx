@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Plus, Trash2, UserRound, X } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
 import { AppSelect } from "@/components/AppSelect";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import { LoadingButton } from "@/components/LoadingButton";
 import { TimePicker } from "@/components/TimePicker";
 import { AlertPopup, FeedbackPopups } from "@/components/AppPopup";
 import type { SystemUser } from "@/lib/auth/system-users";
@@ -25,6 +26,8 @@ import { requestTouchesDate } from "@/lib/pm-job-plan";
 import type { PmScheduleRequestRecord } from "@/lib/pm-schedule-request";
 import { usePmData } from "@/lib/use-pm-data";
 import { useOwnerFromUrl } from "@/lib/hooks/use-owner-from-url";
+import { usePullToRefreshDisabled } from "@/lib/hooks/use-pull-to-refresh-disabled";
+import { useRegisterAppRefresh } from "@/lib/hooks/use-register-app-refresh";
 import {
   ALL_OWNERS_VALUE,
   buildUniqueOwnerOptions,
@@ -210,35 +213,28 @@ export default function SchedulePage() {
     return days;
   }, [canManageOwnSchedule, month.dayCount, month.yearMonth, pendingApprovalRequests, yearMonth]);
 
-  useEffect(() => {
-    let isCurrent = true;
+  const loadSystemUsers = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/users", { cache: "no-store" });
+      const payload = await response.json() as { users?: SystemUser[]; message?: string };
 
-    async function loadSystemUsers() {
-      try {
-        const response = await fetch("/api/auth/users", { cache: "no-store" });
-        const payload = await response.json() as { users?: SystemUser[]; message?: string };
-
-        if (!response.ok) {
-          throw new Error(payload.message ?? "Cannot load users.");
-        }
-
-        if (isCurrent) {
-          setSystemUsers(payload.users ?? []);
-          setUsersError("");
-        }
-      } catch (loadError) {
-        if (isCurrent) {
-          setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
-        }
+      if (!response.ok) {
+        throw new Error(payload.message ?? "Cannot load users.");
       }
+
+      setSystemUsers(payload.users ?? []);
+      setUsersError("");
+    } catch (loadError) {
+      setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
     }
-
-    loadSystemUsers();
-
-    return () => {
-      isCurrent = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadSystemUsers();
+  }, [loadSystemUsers]);
+
+  useRegisterAppRefresh(loadSystemUsers);
+  usePullToRefreshDisabled(Boolean(addingDate || editingJob || viewingJob));
 
   const moveMonth = (direction: -1 | 1) => {
     setSelectedDay(1);
@@ -662,12 +658,24 @@ function ScheduleApprovalCard({
         ) : null}
       </div>
       <div className="scheduleApprovalActions">
-        <button className="button ghost" disabled={handling} type="button" onClick={onReject}>
+        <LoadingButton
+          className="button ghost"
+          loading={handling}
+          loadingLabel={t("schedule.rejectingRequest")}
+          type="button"
+          onClick={onReject}
+        >
           {t("schedule.reject")}
-        </button>
-        <button className="button primary" disabled={handling} type="button" onClick={onApprove}>
+        </LoadingButton>
+        <LoadingButton
+          className="button primary"
+          loading={handling}
+          loadingLabel={t("schedule.approvingRequest")}
+          type="button"
+          onClick={onApprove}
+        >
           {t("schedule.approve")}
-        </button>
+        </LoadingButton>
       </div>
     </article>
   );
@@ -922,16 +930,29 @@ function AddPlanModal({
         <footer className="scheduleEditorFooter">
           <div className="scheduleEditorFooterActions">
             {mode === "edit" && onDelete ? (
-              <button className="button danger" type="button" disabled={deleting || isSaving} onClick={onDelete}>
-                <Trash2 size={15} />
+              <LoadingButton
+                className="button danger"
+                icon={<Trash2 size={15} />}
+                loading={deleting}
+                loadingLabel={t("schedule.deletingJob")}
+                type="button"
+                disabled={isSaving}
+                onClick={onDelete}
+              >
                 {t("schedule.deleteJob")}
-              </button>
+              </LoadingButton>
             ) : null}
-            <button className="button ghost" type="button" onClick={onClose}>{t("common.cancel")}</button>
+            <button className="button ghost" disabled={isSaving || deleting} type="button" onClick={onClose}>{t("common.cancel")}</button>
           </div>
-          <button className="button primary" type="submit" disabled={!selectedSiteId || isSaving}>
+          <LoadingButton
+            className="button primary"
+            loading={isSaving}
+            loadingLabel={t("common.saving")}
+            type="submit"
+            disabled={!selectedSiteId || deleting}
+          >
             {mode === "edit" ? t("common.save") : needsOwnerApproval ? t("schedule.sendApprovalRequest") : t("schedule.addJob")}
-          </button>
+          </LoadingButton>
         </footer>
       </form>
     </div>

@@ -52,9 +52,10 @@ export function OperationalReportPreviewLayout({
   const toolbarActions = (
     <OperationalReportToolbarActions
       disabled={disabled}
+      isSendingEmail={exportState.isSendingEmail}
       showPreviewButton={!previewOpen}
       onExport={exportState.downloadReport}
-      onSendEmail={exportState.sendReportEmail}
+      onSendEmail={() => void exportState.sendReportEmail()}
       onPreview={previewOpen ? undefined : openPreview}
     />
   );

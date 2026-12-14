@@ -43,6 +43,7 @@ import {
 } from "@/lib/pm-data";
 import { usePmData } from "@/lib/use-pm-data";
 import { useOwnerFromUrl } from "@/lib/hooks/use-owner-from-url";
+import { usePullToRefreshDisabled } from "@/lib/hooks/use-pull-to-refresh-disabled";
 import {
   ALL_OWNERS_VALUE,
   buildUniqueOwnerOptions,
@@ -72,6 +73,7 @@ export default function HistoryPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [activeReport, setActiveReport] = useState<ReportRow | null>(null);
+  usePullToRefreshDisabled(Boolean(activeReport));
   const activeOwnerFilter = resolveActiveOwner({ selectedOwner: ownerFilter, ownerParam, userName });
   const ownerOptions = useMemo(
     () => buildUniqueOwnerOptions(

@@ -5,9 +5,11 @@ import { ChevronDown, Download } from "lucide-react";
 import { useUi } from "@/lib/i18n";
 
 export function ReportExportMenu({
+  disabled = false,
   onExportPdf,
   onExportPhotos
 }: {
+  disabled?: boolean;
   onExportPdf: () => void;
   onExportPhotos: () => void;
 }) {
@@ -49,6 +51,7 @@ export function ReportExportMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         className="button primary reportExportMenuTrigger"
+        disabled={disabled}
         type="button"
         onClick={() => setOpen((current) => !current)}
       >

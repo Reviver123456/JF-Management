@@ -17,6 +17,7 @@ import {
   X
 } from "lucide-react";
 import { AppShell, PageTitle, SearchControl } from "@/components/AppShell";
+import { LoadingButton } from "@/components/LoadingButton";
 import { SiteLocationFields } from "@/components/SiteLocationPicker";
 import { AppSelect } from "@/components/AppSelect";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -63,6 +64,8 @@ import {
 } from "@/lib/pm-data";
 import { usePmData } from "@/lib/use-pm-data";
 import { useOwnerFromUrl } from "@/lib/hooks/use-owner-from-url";
+import { usePullToRefreshDisabled } from "@/lib/hooks/use-pull-to-refresh-disabled";
+import { useRegisterAppRefresh } from "@/lib/hooks/use-register-app-refresh";
 import {
   ALL_OWNERS_VALUE,
   buildUniqueOwnerOptions,
@@ -364,35 +367,28 @@ export default function SitesPage() {
     setActionTone(tone);
   }, []);
 
-  useEffect(() => {
-    let isCurrent = true;
+  const loadSystemUsers = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/users", { cache: "no-store" });
+      const payload = await response.json() as { users?: SystemUser[]; message?: string };
 
-    async function loadSystemUsers() {
-      try {
-        const response = await fetch("/api/auth/users", { cache: "no-store" });
-        const payload = await response.json() as { users?: SystemUser[]; message?: string };
-
-        if (!response.ok) {
-          throw new Error(payload.message ?? "Cannot load users.");
-        }
-
-        if (isCurrent) {
-          setSystemUsers(payload.users ?? []);
-          setUsersError("");
-        }
-      } catch (loadError) {
-        if (isCurrent) {
-          setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
-        }
+      if (!response.ok) {
+        throw new Error(payload.message ?? "Cannot load users.");
       }
+
+      setSystemUsers(payload.users ?? []);
+      setUsersError("");
+    } catch (loadError) {
+      setUsersError(loadError instanceof Error ? loadError.message : "Cannot load users.");
     }
-
-    loadSystemUsers();
-
-    return () => {
-      isCurrent = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadSystemUsers();
+  }, [loadSystemUsers]);
+
+  useRegisterAppRefresh(loadSystemUsers);
+  usePullToRefreshDisabled(Boolean(modalSite));
 
   const ownerOptions = useMemo(
     () => buildUniqueOwnerOptions(
@@ -1182,10 +1178,17 @@ function SiteModal({
             </button>
           )}
         </div>
-        <button className="button primary" type="button" onClick={saveChecklistConfig} disabled={isDeleting || isSaving}>
-          <Save size={16} />
+        <LoadingButton
+          className="button primary"
+          icon={<Save size={16} />}
+          loading={isSaving}
+          loadingLabel={t("common.saving")}
+          type="button"
+          disabled={isDeleting}
+          onClick={saveChecklistConfig}
+        >
           {t("sites.saveSite")}
-        </button>
+        </LoadingButton>
       </footer>
       ) : null}
     </div>
@@ -1331,10 +1334,16 @@ function SiteDeleteConfirmPopup({
               {t("common.cancel")}
             </button>
           </div>
-          <button className="button danger" type="button" onClick={onConfirm} disabled={isDeleting}>
-            <Trash2 size={16} />
-            {isDeleting ? t("sites.deletingSite") : t("sites.deleteSite")}
-          </button>
+          <LoadingButton
+            className="button danger"
+            icon={<Trash2 size={16} />}
+            loading={isDeleting}
+            loadingLabel={t("sites.deletingSite")}
+            type="button"
+            onClick={onConfirm}
+          >
+            {t("sites.deleteSite")}
+          </LoadingButton>
         </footer>
       </div>
     </div>,
