@@ -17,6 +17,7 @@ import {
   X
 } from "lucide-react";
 import { AppShell, PageTitle, SearchControl } from "@/components/AppShell";
+import { SiteLocationFields } from "@/components/SiteLocationPicker";
 import { AppSelect } from "@/components/AppSelect";
 import { FormDateInput } from "@/components/FormDateInput";
 import { AlertPopup, FeedbackPopups, type AlertTone } from "@/components/AppPopup";
@@ -48,7 +49,6 @@ import {
   type DiagCheck
 } from "@/lib/pm-checklist-data";
 import {
-  contractCountOptions,
   filterSitesByOwner,
   getContractCount,
   getSiteContractItems,
@@ -67,6 +67,18 @@ import {
   resolveActiveOwner
 } from "@/lib/owner-filter";
 import { syncContractDetailsPmScores } from "@/lib/site-pm-score";
+import {
+  emptySiteContactEntry,
+  normalizeSiteContactList,
+  readSiteContacts,
+  syncLegacyContactColumns,
+  type SiteContactEntry
+} from "@/lib/site-contacts";
+import {
+  normalizeSiteLocation,
+  readSiteLocation,
+  writeSiteLocationToContractDetails
+} from "@/lib/site-location";
 type SiteTab = "customer" | "contract" | "synapse" | "server" | "switch" | "storage" | "environment" | "diag";
 type InspectionTab = PmChecklistKey;
 
@@ -527,6 +539,12 @@ function SiteModal({
   const { t } = useUi();
   const [activeTab, setActiveTab] = useState<SiteTab>("customer");
   const [selectedOwner, setSelectedOwner] = useState(site.owner);
+  const [siteName, setSiteName] = useState(site.site);
+  const [customerName, setCustomerName] = useState(site.customer);
+  const [province, setProvince] = useState(site.province);
+  const [region, setRegion] = useState(site.region);
+  const [contacts, setContacts] = useState<SiteContactEntry[]>(() => readSiteContacts(site));
+  const [siteLocation, setSiteLocation] = useState(() => readSiteLocation(site));
   const [contractNumber, setContractNumber] = useState(site.contract);
   const [contractDetails, setContractDetails] = useState<SiteContractDetails>(() => site.contractDetails ?? {});
   const [selectedContractIndex, setSelectedContractIndex] = useState(0);
@@ -550,6 +568,18 @@ function SiteModal({
   const visibleTabs = useMemo(() => (
     tabs.filter((tab) => tab.id === "customer" || tab.id === "contract" || selectedInspectionTabs.includes(tab.id as InspectionTab))
   ), [selectedInspectionTabs]);
+
+  useEffect(() => {
+    setSelectedOwner(site.owner);
+    setSiteName(site.site);
+    setCustomerName(site.customer);
+    setProvince(site.province);
+    setRegion(site.region);
+    setContacts(readSiteContacts(site));
+    setSiteLocation(readSiteLocation(site));
+    setContractNumber(site.contract);
+    setContractDetails(site.contractDetails ?? {});
+  }, [site]);
 
   const applyChecklistConfig = useCallback((config: PmChecklistConfig) => {
     const normalizedConfig = normalizePmChecklistConfig(config);
@@ -810,6 +840,22 @@ function SiteModal({
     }));
   }, []);
 
+  const updateContact = useCallback((index: number, updates: Partial<SiteContactEntry>) => {
+    setContacts((current) => current.map((entry, entryIndex) => (
+      entryIndex === index ? { ...entry, ...updates } : entry
+    )));
+  }, []);
+
+  const addContact = useCallback(() => {
+    setContacts((current) => [...current, emptySiteContactEntry()]);
+  }, []);
+
+  const removeContact = useCallback((index: number) => {
+    setContacts((current) => (
+      current.length <= 1 ? current : current.filter((_, entryIndex) => entryIndex !== index)
+    ));
+  }, []);
+
   const saveChecklistConfig = async () => {
     setIsSaving(true);
     setSaveError("");
@@ -838,11 +884,17 @@ function SiteModal({
         )
       }));
       const primaryChecklistConfig = normalizePmChecklistConfig(normalizedContractsWithConfigs[0]?.checklistConfig);
+      const normalizedSiteContacts = normalizeSiteContactList(contacts);
+      const legacyContactColumns = syncLegacyContactColumns(normalizedSiteContacts);
       const normalizedContractDetailsWithList = syncContractDetailsPmScores(
-        {
-          ...writeContractDetailsRoot(contractDetails, normalizedContractsWithConfigs),
-          checklistConfig: primaryChecklistConfig
-        },
+        writeSiteLocationToContractDetails(
+          {
+            ...writeContractDetailsRoot(contractDetails, normalizedContractsWithConfigs),
+            checklistConfig: primaryChecklistConfig,
+            siteContacts: normalizedSiteContacts
+          },
+          normalizeSiteLocation(siteLocation)
+        ),
         normalizedContractsWithConfigs[0]?.contractNumber ?? contractNumber
       );
       const normalizedContractNumber = normalizedContractsWithConfigs[0]?.contractNumber ?? contractNumber;
@@ -856,9 +908,14 @@ function SiteModal({
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
+            ...legacyContactColumns,
             contract: normalizedContractNumber,
             contractDetails: normalizedContractDetailsWithList,
-            owner: selectedOwner
+            customer: customerName,
+            owner: selectedOwner,
+            province,
+            region,
+            site: siteName
           })
         });
         const payload = await response.json() as { message?: string };
@@ -914,13 +971,27 @@ function SiteModal({
       case "customer":
         return (
           <CustomerTab
+            contacts={contacts}
             contractCount={contractCount}
-            site={site}
+            customerName={customerName}
+            latitude={siteLocation.latitude}
+            longitude={siteLocation.longitude}
+            province={province}
+            region={region}
             regions={regions}
             selectedOwner={selectedOwner}
+            siteName={siteName}
             systemUsers={systemUsers}
+            onAddContact={addContact}
+            onContactChange={updateContact}
             onContractCountChange={updateContractCount}
+            onCustomerNameChange={setCustomerName}
             onOwnerChange={setSelectedOwner}
+            onLocationChange={setSiteLocation}
+            onProvinceChange={setProvince}
+            onRegionChange={setRegion}
+            onRemoveContact={removeContact}
+            onSiteNameChange={setSiteName}
           />
         );
       case "contract":
@@ -950,7 +1021,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addCustomChecklistItem, addInspectionSet, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, regions, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, site, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, customerName, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteLocation.latitude, siteLocation.longitude, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">
@@ -1188,21 +1259,49 @@ function EmptyState({ message }: { message: string }) {
 }
 
 function CustomerTab({
+  contacts,
   contractCount,
-  site,
+  customerName,
+  latitude,
+  longitude,
+  province,
+  region,
   regions,
   selectedOwner,
+  siteName,
   systemUsers,
+  onAddContact,
+  onContactChange,
   onContractCountChange,
-  onOwnerChange
+  onCustomerNameChange,
+  onLocationChange,
+  onOwnerChange,
+  onProvinceChange,
+  onRegionChange,
+  onRemoveContact,
+  onSiteNameChange
 }: {
+  contacts: SiteContactEntry[];
   contractCount: number;
-  site: SiteCatalogRecord;
+  customerName: string;
+  latitude: string;
+  longitude: string;
+  province: string;
+  region: string;
   regions: string[];
   selectedOwner: string;
+  siteName: string;
   systemUsers: SystemUser[];
+  onAddContact: () => void;
+  onContactChange: (index: number, updates: Partial<SiteContactEntry>) => void;
   onContractCountChange: (count: number) => void;
+  onCustomerNameChange: (value: string) => void;
+  onLocationChange: (location: { latitude: string; longitude: string }) => void;
   onOwnerChange: (owner: string) => void;
+  onProvinceChange: (value: string) => void;
+  onRegionChange: (value: string) => void;
+  onRemoveContact: (index: number) => void;
+  onSiteNameChange: (value: string) => void;
 }) {
   const { t } = useUi();
   const ownerExists = systemUsers.some((user) => user.name === selectedOwner);
@@ -1210,27 +1309,77 @@ function CustomerTab({
   return (
     <div className="tabPane">
       <div className="formGrid">
-        <Field label={`${t("fields.siteName")} *`} value={site.site} />
-        <Field label={`${t("fields.customerName")} *`} value={site.customer} />
-        <Field label={t("fields.contactName")} value={site.contact} />
-        <Field label={t("fields.department")} value={site.department} />
-        <Field label={t("fields.phone")} value={site.phone} />
-        <Field label={t("fields.email")} value={site.email} />
+        <Field label={`${t("fields.siteName")} *`} value={siteName} onChange={onSiteNameChange} />
+        <Field label={`${t("fields.customerName")} *`} value={customerName} onChange={onCustomerNameChange} />
+        {contacts.map((contact, index) => (
+          <div className="siteContactGroup" key={`contact-${index}`}>
+            {contacts.length > 1 ? (
+              <div className="siteContactGroupHeader">
+                <strong>{t("sites.contactSetTitle").replace("{n}", String(index + 1))}</strong>
+                <button
+                  className="siteContactRemoveButton"
+                  type="button"
+                  onClick={() => onRemoveContact(index)}
+                >
+                  {t("sites.removeContactSet")}
+                </button>
+              </div>
+            ) : null}
+            <div className="formGrid">
+              <Field
+                label={t("fields.contactName")}
+                value={contact.name}
+                onChange={(value) => onContactChange(index, { name: value })}
+              />
+              <Field
+                label={t("fields.department")}
+                value={contact.department}
+                onChange={(value) => onContactChange(index, { department: value })}
+              />
+              <Field
+                label={t("fields.phone")}
+                value={contact.phone}
+                onChange={(value) => onContactChange(index, { phone: value })}
+              />
+              <Field
+                label={t("fields.email")}
+                value={contact.email}
+                onChange={(value) => onContactChange(index, { email: value })}
+              />
+            </div>
+          </div>
+        ))}
+        <div className="siteContactsActions">
+          <button className="addLineButton" type="button" onClick={onAddContact}>
+            <Plus size={14} />
+            {t("sites.addContactSet")}
+          </button>
+        </div>
         <label className="label">
-          จำนวนสัญญา
-          <AppSelect className="select" value={String(contractCount)} onChange={(event) => onContractCountChange(Number(event.target.value))}>
-            {contractCountOptions.map((count) => (
-              <option key={count} value={count}>{count} สัญญา</option>
-            ))}
-          </AppSelect>
+          {t("sites.contractCount")}
+          <input
+            className="field"
+            type="number"
+            min={1}
+            max={6}
+            step={1}
+            value={contractCount}
+            onChange={(event) => {
+              const nextCount = Number.parseInt(event.target.value, 10);
+
+              if (!Number.isNaN(nextCount)) {
+                onContractCountChange(nextCount);
+              }
+            }}
+          />
         </label>
-        <Field label={t("common.province")} value={site.province} />
+        <Field label={t("common.province")} value={province} onChange={onProvinceChange} />
         <label className="label">
           {t("fields.regionArea")}
-          <AppSelect className="select" defaultValue={site.region}>
-            <option>{t("fields.selectRegion")}</option>
-            {regions.map((region) => (
-              <option key={region}>{region}</option>
+          <AppSelect className="select" value={region} onChange={(event) => onRegionChange(event.target.value)}>
+            <option value="">{t("fields.selectRegion")}</option>
+            {regions.map((regionOption) => (
+              <option key={regionOption} value={regionOption}>{regionOption}</option>
             ))}
           </AppSelect>
         </label>
@@ -1245,8 +1394,11 @@ function CustomerTab({
             ))}
           </AppSelect>
         </label>
-        <Field label={t("fields.latitude")} value="13.7563" />
-        <Field label={t("fields.longitude")} value="100.5018" />
+        <SiteLocationFields
+          latitude={latitude}
+          longitude={longitude}
+          onChange={onLocationChange}
+        />
       </div>
     </div>
   );
@@ -1309,7 +1461,7 @@ function ContractTab({
           เลือกสัญญา
           <AppSelect className="select" value={String(selectedContractIndex)} onChange={(event) => onSelectedContractIndexChange(Number(event.target.value))}>
             {Array.from({ length: contractCount }, (_, index) => (
-              <option key={index} value={index}>สัญญา {index + 1}</option>
+              <option key={index} value={String(index)}>{t("sites.contractAt").replace("{n}", String(index + 1))}</option>
             ))}
           </AppSelect>
         </label>
@@ -1854,12 +2006,14 @@ function Field({
   label,
   value = "",
   placeholder,
-  type = "text"
+  type = "text",
+  onChange
 }: {
   label: string;
   value?: string;
   placeholder?: string;
   type?: "text" | "date";
+  onChange?: (value: string) => void;
 }) {
   const { lang } = useUi();
   const localizedLabel = localizeLabel(label, lang);
@@ -1888,7 +2042,14 @@ function Field({
   return (
     <label className="label">
       {localizedLabel}
-      <input className="field" type={type} defaultValue={value} placeholder={localizedPlaceholder} />
+      <input
+        className="field"
+        type={type}
+        value={onChange ? value : undefined}
+        defaultValue={onChange ? undefined : value}
+        placeholder={localizedPlaceholder}
+        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
+      />
     </label>
   );
 }

@@ -7,9 +7,17 @@ import { syncContractDetailsPmScores } from "@/lib/site-pm-score";
 type SiteUpdate = Database["public"]["Tables"]["sites"]["Update"];
 
 type UpdateSiteBody = {
+  contact?: unknown;
   contract?: unknown;
   contractDetails?: unknown;
+  customer?: unknown;
+  department?: unknown;
+  email?: unknown;
   owner?: unknown;
+  phone?: unknown;
+  province?: unknown;
+  region?: unknown;
+  site?: unknown;
 };
 
 function readOptionalString(value: unknown) {
@@ -30,6 +38,38 @@ export async function PATCH(
 
   if ("owner" in body) {
     updatePayload.owner = readOptionalString(body.owner);
+  }
+
+  if ("site" in body) {
+    updatePayload.site = readOptionalString(body.site);
+  }
+
+  if ("customer" in body) {
+    updatePayload.customer = readOptionalString(body.customer);
+  }
+
+  if ("contact" in body) {
+    updatePayload.contact = readOptionalString(body.contact);
+  }
+
+  if ("phone" in body) {
+    updatePayload.phone = readOptionalString(body.phone);
+  }
+
+  if ("department" in body) {
+    updatePayload.department = readOptionalString(body.department);
+  }
+
+  if ("email" in body) {
+    updatePayload.email = readOptionalString(body.email);
+  }
+
+  if ("province" in body) {
+    updatePayload.province = readOptionalString(body.province);
+  }
+
+  if ("region" in body) {
+    updatePayload.region = readOptionalString(body.region);
   }
 
   if ("contract" in body) {

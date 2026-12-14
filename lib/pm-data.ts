@@ -14,7 +14,21 @@ export type PmScoreBreakdown = {
   total: number;
 };
 
+export type SiteContactEntry = {
+  name: string;
+  department: string;
+  phone: string;
+  email: string;
+};
+
+export type SiteLocation = {
+  latitude: string;
+  longitude: string;
+};
+
 export type SiteContractDetails = {
+  siteContacts?: SiteContactEntry[];
+  siteLocation?: SiteLocation;
   contractEndDate?: string;
   contractEndMonth?: string;
   contractNote?: string;

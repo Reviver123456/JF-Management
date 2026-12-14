@@ -7920,6 +7920,72 @@
   font-weight: 500;
 }
 
+.sitesPage .siteContactGroup {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 78%, transparent);
+}
+
+.sitesPage .siteContactGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sitesPage .siteContactGroupHeader strong {
+  font-size: 12px;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.sitesPage .siteContactRemoveButton {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.sitesPage .siteContactRemoveButton:hover {
+  color: var(--danger, #e5484d);
+  border-color: color-mix(in srgb, var(--danger, #e5484d) 40%, var(--border));
+}
+
+.sitesPage .siteContactsActions {
+  grid-column: 1 / -1;
+}
+
+.sitesPage .siteLocationShareField {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+}
+
+.sitesPage .siteLocationShareHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.sitesPage .siteLocationReadonly {
+  cursor: default;
+}
+
+.sitesPage .siteLocationPickerError {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--danger, #e5484d);
+}
+
 .sitesPage .radioGroup {
   display: grid;
   gap: 7px;
