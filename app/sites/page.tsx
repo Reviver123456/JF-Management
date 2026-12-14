@@ -164,6 +164,14 @@ const emptySite: SiteCatalogRecord = {
   email: ""
 };
 
+function createEmptySiteDraft(): SiteCatalogRecord {
+  return { ...emptySite, contractDetails: {} };
+}
+
+function createEmptySiteLocation() {
+  return { latitude: "", longitude: "" };
+}
+
 function resolveSelectedChecklistItems(config: PmChecklistConfig): Record<InspectionTab, string[]> {
   return inspectionTabs.reduce((items, tab) => {
     const defaultItems = checklistItemsByInspectionTab[tab.id].filter((item) => {
@@ -405,7 +413,7 @@ export default function SitesPage() {
 
   const openAdd = () => {
     setModalMode("add");
-    setModalSite(sites[0] ?? emptySite);
+    setModalSite(createEmptySiteDraft());
   };
 
   const openEdit = (site: SiteCatalogRecord) => {
@@ -429,6 +437,7 @@ export default function SitesPage() {
 
         {modalSite ? (
           <SiteModal
+            key={modalMode === "add" ? "site-modal-add" : `site-modal-${modalSite.id}`}
             mode={modalMode}
             site={modalSite}
             regions={regions}
@@ -540,20 +549,27 @@ function SiteModal({
   const [activeTab, setActiveTab] = useState<SiteTab>("customer");
   const [selectedOwner, setSelectedOwner] = useState(site.owner);
   const [siteName, setSiteName] = useState(site.site);
-  const [customerName, setCustomerName] = useState(site.customer);
   const [province, setProvince] = useState(site.province);
   const [region, setRegion] = useState(site.region);
-  const [contacts, setContacts] = useState<SiteContactEntry[]>(() => readSiteContacts(site));
-  const [siteLocation, setSiteLocation] = useState(() => readSiteLocation(site));
-  const [contractNumber, setContractNumber] = useState(site.contract);
-  const [contractDetails, setContractDetails] = useState<SiteContractDetails>(() => site.contractDetails ?? {});
+  const [contacts, setContacts] = useState<SiteContactEntry[]>(() => (
+    mode === "add" ? [emptySiteContactEntry()] : readSiteContacts(site)
+  ));
+  const [siteLocation, setSiteLocation] = useState(() => (
+    mode === "add" ? createEmptySiteLocation() : readSiteLocation(site)
+  ));
+  const [contractNumber, setContractNumber] = useState(() => (mode === "add" ? "" : site.contract));
+  const [contractDetails, setContractDetails] = useState<SiteContractDetails>(() => (
+    mode === "add" ? {} : (site.contractDetails ?? {})
+  ));
   const [selectedContractIndex, setSelectedContractIndex] = useState(0);
   const [saveError, setSaveError] = useState("");
   const [saveErrorTitle, setSaveErrorTitle] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const initialChecklistConfig = readContractChecklistConfig(site.id, site.contractDetails ?? {}, site.contract, 0);
+  const initialChecklistConfig = mode === "add"
+    ? defaultContractChecklistConfig()
+    : readContractChecklistConfig(site.id, site.contractDetails ?? {}, site.contract, 0);
   const [selectedInspectionTabs, setSelectedInspectionTabs] = useState<InspectionTab[]>(() => initialChecklistConfig.selectedTabs);
   const [inspectionSetCounts, setInspectionSetCounts] = useState(() => initialChecklistConfig.setCounts);
   const [selectedChecklistItems, setSelectedChecklistItems] = useState(() => resolveSelectedChecklistItems(initialChecklistConfig));
@@ -570,16 +586,19 @@ function SiteModal({
   ), [selectedInspectionTabs]);
 
   useEffect(() => {
+    if (mode === "add") {
+      return;
+    }
+
     setSelectedOwner(site.owner);
     setSiteName(site.site);
-    setCustomerName(site.customer);
     setProvince(site.province);
     setRegion(site.region);
     setContacts(readSiteContacts(site));
     setSiteLocation(readSiteLocation(site));
     setContractNumber(site.contract);
     setContractDetails(site.contractDetails ?? {});
-  }, [site]);
+  }, [mode, site]);
 
   const applyChecklistConfig = useCallback((config: PmChecklistConfig) => {
     const normalizedConfig = normalizePmChecklistConfig(config);
@@ -911,7 +930,7 @@ function SiteModal({
             ...legacyContactColumns,
             contract: normalizedContractNumber,
             contractDetails: normalizedContractDetailsWithList,
-            customer: customerName,
+            customer: siteName.trim(),
             owner: selectedOwner,
             province,
             region,
@@ -973,7 +992,6 @@ function SiteModal({
           <CustomerTab
             contacts={contacts}
             contractCount={contractCount}
-            customerName={customerName}
             latitude={siteLocation.latitude}
             longitude={siteLocation.longitude}
             province={province}
@@ -985,7 +1003,6 @@ function SiteModal({
             onAddContact={addContact}
             onContactChange={updateContact}
             onContractCountChange={updateContractCount}
-            onCustomerNameChange={setCustomerName}
             onOwnerChange={setSelectedOwner}
             onLocationChange={setSiteLocation}
             onProvinceChange={setProvince}
@@ -1021,7 +1038,7 @@ function SiteModal({
       default:
         return null;
     }
-  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, customerName, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteLocation.latitude, siteLocation.longitude, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
+  }, [activeTab, addContact, addCustomChecklistItem, addInspectionSet, contacts, contractCount, customChecklistItemsBySection, diagMonitorCounts, inspectionSetCounts, itemLabelsBySection, province, region, regions, removeContact, removeCustomChecklistItem, removeDefaultChecklistItem, removedDefaultItemsBySection, selectContractIndex, selectedChecklistItems, selectedContract, selectedContractIndex, selectedInspectionTabs, selectedOwner, siteLocation.latitude, siteLocation.longitude, siteName, systemUsers, t, toggleChecklistItem, toggleInspectionTab, updateContact, updateContractCount, updateCustomChecklistItem, updateDefaultChecklistItem, updateDiagMonitorCount, updateSelectedContract]);
 
   return (
     <div className="siteEditorPage">
@@ -1261,7 +1278,6 @@ function EmptyState({ message }: { message: string }) {
 function CustomerTab({
   contacts,
   contractCount,
-  customerName,
   latitude,
   longitude,
   province,
@@ -1273,7 +1289,6 @@ function CustomerTab({
   onAddContact,
   onContactChange,
   onContractCountChange,
-  onCustomerNameChange,
   onLocationChange,
   onOwnerChange,
   onProvinceChange,
@@ -1283,7 +1298,6 @@ function CustomerTab({
 }: {
   contacts: SiteContactEntry[];
   contractCount: number;
-  customerName: string;
   latitude: string;
   longitude: string;
   province: string;
@@ -1295,7 +1309,6 @@ function CustomerTab({
   onAddContact: () => void;
   onContactChange: (index: number, updates: Partial<SiteContactEntry>) => void;
   onContractCountChange: (count: number) => void;
-  onCustomerNameChange: (value: string) => void;
   onLocationChange: (location: { latitude: string; longitude: string }) => void;
   onOwnerChange: (owner: string) => void;
   onProvinceChange: (value: string) => void;
@@ -1310,7 +1323,6 @@ function CustomerTab({
     <div className="tabPane">
       <div className="formGrid">
         <Field label={`${t("fields.siteName")} *`} value={siteName} onChange={onSiteNameChange} />
-        <Field label={`${t("fields.customerName")} *`} value={customerName} onChange={onCustomerNameChange} />
         {contacts.map((contact, index) => (
           <div className="siteContactGroup" key={`contact-${index}`}>
             {contacts.length > 1 ? (

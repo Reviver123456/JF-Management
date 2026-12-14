@@ -1,11 +1,11 @@
 "use client";
 
-import { Link2 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUi } from "@/lib/i18n";
 import {
-  parseGoogleMapsShareUrl,
-  isShortGoogleMapsShareUrl
+  isShortGoogleMapsShareUrl,
+  looksLikeGoogleMapsShareInput,
+  parseGoogleMapsShareUrl
 } from "@/lib/parse-google-maps-url";
 
 function formatCoordinate(value: number) {
@@ -25,27 +25,36 @@ export function SiteLocationFields({
   const [shareLink, setShareLink] = useState("");
   const [error, setError] = useState("");
   const [isResolving, setIsResolving] = useState(false);
+  const lastResolvedLinkRef = useRef("");
 
-  const applyCoordinates = (nextLatitude: number, nextLongitude: number) => {
+  const applyCoordinates = useCallback((nextLatitude: number, nextLongitude: number) => {
     onChange({
       latitude: formatCoordinate(nextLatitude),
       longitude: formatCoordinate(nextLongitude)
     });
     setError("");
-  };
+  }, [onChange]);
 
-  const applyShareLink = async () => {
-    const trimmedLink = shareLink.trim();
+  const resolveShareLink = useCallback(async (rawLink: string) => {
+    const trimmedLink = rawLink.trim();
 
     if (!trimmedLink) {
-      setError(t("sites.mapsShareEmpty"));
+      return;
+    }
+
+    if (trimmedLink === lastResolvedLinkRef.current) {
       return;
     }
 
     const direct = parseGoogleMapsShareUrl(trimmedLink);
 
     if (direct) {
+      lastResolvedLinkRef.current = trimmedLink;
       applyCoordinates(direct.latitude, direct.longitude);
+      return;
+    }
+
+    if (!isShortGoogleMapsShareUrl(trimmedLink) && !looksLikeGoogleMapsShareInput(trimmedLink)) {
       return;
     }
 
@@ -69,13 +78,30 @@ export function SiteLocationFields({
         return;
       }
 
+      lastResolvedLinkRef.current = trimmedLink;
       applyCoordinates(payload.coordinates.latitude, payload.coordinates.longitude);
     } catch {
       setError(t("sites.mapsShareInvalid"));
     } finally {
       setIsResolving(false);
     }
-  };
+  }, [applyCoordinates, t]);
+
+  useEffect(() => {
+    const trimmedLink = shareLink.trim();
+
+    if (!trimmedLink || !looksLikeGoogleMapsShareInput(trimmedLink)) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void resolveShareLink(trimmedLink);
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [resolveShareLink, shareLink]);
 
   return (
     <>
@@ -92,21 +118,22 @@ export function SiteLocationFields({
                 setError("");
               }
             }}
+            onPaste={(event) => {
+              const pastedLink = event.clipboardData.getData("text");
+
+              if (!pastedLink.trim()) {
+                return;
+              }
+
+              window.setTimeout(() => {
+                void resolveShareLink(pastedLink);
+              }, 0);
+            }}
           />
         </label>
         <p className="siteLocationShareHint">{t("sites.googleMapsShareHint")}</p>
+        {isResolving ? <p className="siteLocationShareStatus">{t("sites.applyingGoogleMapsShare")}</p> : null}
         {error ? <p className="siteLocationPickerError">{error}</p> : null}
-        <button
-          className="addLineButton"
-          disabled={isResolving}
-          type="button"
-          onClick={() => {
-            void applyShareLink();
-          }}
-        >
-          <Link2 size={14} />
-          {isResolving ? t("sites.applyingGoogleMapsShare") : t("sites.applyGoogleMapsShare")}
-        </button>
       </div>
       <label className="label">
         {t("fields.latitude")}

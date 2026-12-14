@@ -7968,7 +7968,8 @@
   gap: 8px;
 }
 
-.sitesPage .siteLocationShareHint {
+.sitesPage .siteLocationShareHint,
+.sitesPage .siteLocationShareStatus {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;

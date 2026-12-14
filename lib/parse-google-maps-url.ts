@@ -99,6 +99,20 @@ export function isAllowedGoogleMapsShareUrl(input: string) {
   }
 }
 
+export function looksLikeGoogleMapsShareInput(input: string) {
+  const normalized = normalizeMapsInput(input);
+
+  if (!normalized) {
+    return false;
+  }
+
+  if (isShortGoogleMapsShareUrl(normalized)) {
+    return true;
+  }
+
+  return /google\.|maps\.app\.goo\.gl|goo\.gl\/maps|[?&]q=-?\d|@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)|!3d-?\d/i.test(normalized);
+}
+
 export function parseGoogleMapsShareUrl(input: string): ParsedGoogleMapsCoordinates | null {
   const normalized = normalizeMapsInput(input);
 
